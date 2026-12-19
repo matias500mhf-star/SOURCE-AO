@@ -1,0 +1,6 @@
+{
+  "name": "Source AO API & Management Console",
+  "description": "Enterprise-ready API and real-time management console for Source AO. Provides robust user authentication, delta data synchronization, Server-Sent Events real-time streaming, and turnkey integration SDK for comercialhmatiasps.com.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
