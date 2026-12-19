@@ -88,7 +88,7 @@ export default function ContractView({ copyToClipboard, copiedKey }: ContractVie
       const t = tests[i];
       const start = performance.now();
       try {
-        const headers: Record<string, string> = { 'x-api-key': 'sao_live_comercial_matias_9948271' };
+        const headers: Record<string, string> = {}; // Same-origin HttpOnly session cookie is sent by the browser.
         const res = await fetch(t.endpoint, { headers });
         const latency = Math.round(performance.now() - start);
         if (res.ok) {
