@@ -50,3 +50,19 @@ test('bootstrap secrets compare consistently without direct string comparison', 
   assert.equal(constantTimeEqual('secret-value', 'secret-value'), true);
   assert.equal(constantTimeEqual('secret-value', 'other-value'), false);
 });
+
+
+test('production refuses volatile in-memory sessions when Redis credentials are missing', async () => {
+  const { createSessionStore } = await import('./sessionStore.ts');
+  assert.throws(() => createSessionStore({ NODE_ENV: 'production' }), /Persistent sessions are required/);
+});
+
+test('development may use the isolated in-memory session adapter', async () => {
+  const { createSessionStore } = await import('./sessionStore.ts');
+  const store = createSessionStore({ NODE_ENV: 'test' });
+  const session = { userId: 'admin-test', expiresAt: Date.now() + 60_000 };
+  await store.set('session:test', session, 60);
+  assert.deepEqual(await store.get('session:test'), session);
+  await store.delete('session:test');
+  assert.equal(await store.get('session:test'), undefined);
+});
