@@ -1929,7 +1929,8 @@ async function startServer() {
     }
 
     const { user, apiKey } = authenticateRequest(req);
-    const userId = user ? user.id : 'usr_matias_admin_01'; // Default context if not strictly bound
+    const userId = user?.id;
+    if (!userId) return res.status(401).json({ error: 'Authenticated actor context is required.' });
 
     const itemsToProcess = Array.isArray(items) ? items : [items];
     const results: any[] = [];
@@ -1940,7 +1941,7 @@ async function startServer() {
       const { record, conflictResolved } = db.pushSyncItem({
         id: item.id,
         collection,
-        userId: item.userId || userId,
+        userId, 
         data: item.data !== undefined ? item.data : item,
         isDeleted: item.isDeleted || false,
         conflictResolution,
@@ -2301,7 +2302,7 @@ async function startServer() {
     const { record: savedRec } = db.pushSyncItem({
       id: record.id,
       collection,
-      userId: record.userId || 'usr_matias_admin_01',
+      userId: (req as Request & { sourceAoUser?: any }).sourceAoUser?.id || '',
       data: record.data || record,
     });
 
