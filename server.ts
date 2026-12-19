@@ -17,6 +17,7 @@ import { SOURCE_AO_SDK_D_TS } from './src/server/sdkTypes.ts';
 import { sourceAo } from './src/server/sourceAoEngine.ts';
 import { throughputTracker } from './src/server/throughputTracker.ts';
 import { runAngolaSearchGrounding } from './src/server/geminiGrounding.ts';
+import { createSessionStore } from './src/server/sessionStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -95,22 +96,19 @@ async function startServer() {
   }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
-  // Opaque, server-side sessions. Only a SHA-256 digest of the browser token is retained.
-  const sessions = new Map<string, { userId: string; expiresAt: number }>();
+  // Shared persistent sessions: production refuses to start without a configured Redis-compatible store.
+  const sessions = createSessionStore(process.env);
   const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+  const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
   const SESSION_COOKIE = 'sourceao_session';
-  const requestUser = (req: Request) => {
+  const requestUser = async (req: Request) => {
     const rawToken = parseCookie(req.headers.cookie, SESSION_COOKIE);
     if (!rawToken) return undefined;
     const tokenDigest = hashSessionToken(rawToken);
-    const session = sessions.get(tokenDigest);
+    const session = await sessions.get(`sourceao:session:${tokenDigest}`);
     if (!session) return undefined;
-    if (session.expiresAt <= Date.now()) {
-      sessions.delete(tokenDigest);
-      return undefined;
-    }
     const user = db.findUserById(session.userId);
-    if (!user) sessions.delete(tokenDigest);
+    if (!user) await sessions.delete(`sourceao:session:${tokenDigest}`);
     return user;
   };
 
@@ -124,7 +122,8 @@ async function startServer() {
     { method: 'POST', path: /^\/api\/auth\/(login|logout|bootstrap-admin)$/ },
   ];
   const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
-  app.use('/api', (req: Request, res: Response, next) => {
+  app.use('/api', async (req: Request, res: Response, next) => {
+    try {
     const requestPath = req.originalUrl.split('?')[0];
     if (req.method === 'POST' && requestPath === '/api/auth/register') {
       return res.status(410).json({ error: 'Public registration is disabled. Administrator accounts must be provisioned securely.' });
@@ -152,8 +151,9 @@ async function startServer() {
       }
       return next();
     }
-    const user = requestUser(req);
+    const user = await requestUser(req);
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    (req as Request & { sourceAoUser?: any }).sourceAoUser = user;
     if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator permission required.' });
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const origin = req.get('origin');
@@ -162,6 +162,10 @@ async function startServer() {
       }
     }
     return next();
+    } catch (error) {
+      console.error('Authentication middleware failed:', error);
+      return res.status(503).json({ error: 'Authentication service temporarily unavailable.' });
+    }
   });
 
   // ==========================================
@@ -314,7 +318,7 @@ async function startServer() {
   // AUTHENTICATION & TOKEN HELPER
   // ==========================================
   const authenticateRequest = (req: Request): { user?: any; apiKey?: any } => {
-    const user = requestUser(req);
+    const user = (req as Request & { sourceAoUser?: any }).sourceAoUser;
     return user ? { user } : {};
   };
 
@@ -1820,7 +1824,7 @@ async function startServer() {
     return res.status(201).json({ success: true, message: 'Administrator credentials initialized. You may now sign in.' });
   });
 
-  app.post('/api/auth/login', (req: Request, res: Response) => {
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
     const identifier = String(req.body?.identifier || req.body?.username || req.body?.email || '').trim();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const user = identifier ? db.findUserByUsernameOrEmail(identifier) : undefined;
@@ -1830,7 +1834,7 @@ async function startServer() {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
     const rawToken = createSessionToken();
-    sessions.set(hashSessionToken(rawToken), { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS });
+    await sessions.set(`sourceao:session:${hashSessionToken(rawToken)}`, { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS }, SESSION_TTL_SECONDS);
     db.updateUserLastLogin(user.id);
     db.addAuditLog('AUTH_LOGIN_SUCCESS', user.id, 'Administrator authenticated with opaque server-side session.', req.ip || '127.0.0.1');
     res.cookie(SESSION_COOKIE, rawToken, {
@@ -1847,14 +1851,14 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/logout', (req: Request, res: Response) => {
+  app.post('/api/auth/logout', async (req: Request, res: Response) => {
     const rawToken = parseCookie(req.headers.cookie, SESSION_COOKIE);
-    if (rawToken) sessions.delete(hashSessionToken(rawToken));
+    if (rawToken) await sessions.delete(`sourceao:session:${hashSessionToken(rawToken)}`);
     res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: secureCookies, sameSite: 'strict', path: '/' });
     return res.json({ success: true });
   });
   app.get('/api/auth/me', (req: Request, res: Response) => {
-    const user = requestUser(req);
+    const user = (req as Request & { sourceAoUser?: any }).sourceAoUser;
     if (!user) return res.json({ authenticated: false });
     return res.json({
       authenticated: true,
