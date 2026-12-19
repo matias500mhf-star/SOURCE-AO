@@ -80,6 +80,7 @@ async function startServer() {
   const allowedOrigins = [
     'https://comercialhmatiasps.com',
     'https://www.comercialhmatiasps.com',
+    'https://source-ao-api-184561456984.europe-west1.run.app',
     ...(process.env.SOURCE_AO_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
     ...(!secureCookies ? ['http://localhost:3000', 'http://localhost:5173'] : []),
   ];
