@@ -824,7 +824,7 @@ function ApiExplorerView({
     },
     {
       id: 'auth_register',
-      name: 'Register User',
+      name: 'Public Registration (Disabled)',
       category: 'Authentication',
       method: 'POST',
       url: '/api/auth/register',
@@ -842,7 +842,7 @@ function ApiExplorerView({
     },
     {
       id: 'auth_me',
-      name: 'Verify Token & Get Profile',
+      name: 'Verify Session & Get Profile',
       category: 'Authentication',
       method: 'GET',
       url: '/api/auth/me',
@@ -850,7 +850,7 @@ function ApiExplorerView({
     },
     {
       id: 'auth_keys',
-      name: 'List Active API Keys',
+      name: 'List Legacy API Keys (Revoked)',
       category: 'Authentication',
       method: 'GET',
       url: '/api/auth/keys',
@@ -1429,7 +1429,7 @@ function AuthView({
           <span>User Authentication &amp; API Key Management</span>
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          Issue scoped API keys for <code className="text-cyan-300">comercialhmatiasps.com</code>, manage user accounts, roles, and session tokens.
+          Manage administrator access. Legacy API keys and public registration are disabled while secure credential provisioning is completed.
         </p>
       </div>
 
@@ -1437,29 +1437,13 @@ function AuthView({
       <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-semibold text-white text-sm">Active API Keys (for External Clients)</h3>
+            <h3 className="font-semibold text-white text-sm">Legacy API Keys — Revoked</h3>
             <p className="text-xs text-slate-400">
-              Web applications on <code className="text-slate-300">comercialhmatiasps.com</code> use these keys in the <code className="text-slate-300">x-api-key</code> header.
+              Legacy plaintext keys have been invalidated. New API-key issuance is disabled until hashed, scoped credentials are implemented.
             </p>
           </div>
 
-          <form onSubmit={handleCreateKey} className="flex items-center space-x-2">
-            <input
-              type="text"
-              value={newKeyName}
-              onChange={(e) => setNewKeyName(e.target.value)}
-              placeholder="Key label or client name"
-              className="bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-60"
-            />
-            <button
-              type="submit"
-              disabled={creatingKey || !newKeyName.trim()}
-              className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create Key</span>
-            </button>
-          </form>
+          <p className="text-xs text-amber-300">API-key creation is temporarily disabled.</p>
         </div>
 
         <div className="space-y-3">
@@ -1536,60 +1520,7 @@ function AuthView({
             </div>
           )}
 
-          <form onSubmit={handleCreateUser} className="space-y-3">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Username</label>
-              <input
-                type="text"
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="e.g. paladin_matias"
-                required
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Email</label>
-              <input
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="user@source-ao.game"
-                required
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Role</label>
-              <select
-                value={newRole}
-                onChange={(e) => setNewRole(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              >
-                <option value="player">Player (Default)</option>
-                <option value="developer">Developer</option>
-                <option value="admin">Admin / GameMaster</option>
-              </select>
-            </div>
-            <button
-              type="submit"
-              disabled={creatingUser}
-              className="w-full py-2 bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>{creatingUser ? 'Creating...' : 'Register User'}</span>
-            </button>
-          </form>
+          <p className="text-xs text-amber-300">Public registration and account creation are disabled. Administrator provisioning requires the protected bootstrap process.</p>
         </div>
 
         {/* Existing Users Table */}
