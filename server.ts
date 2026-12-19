@@ -33,7 +33,7 @@ async function verifyTurnstileToken(token: string, remoteIp?: string): Promise<b
   if (!response.ok) return false;
   const result = await response.json() as { success?: boolean; hostname?: string };
   const allowedHosts = new Set(['comercialhmatiasps.com', 'www.comercialhmatiasps.com']);
-  return result.success === true && (!result.hostname || allowedHosts.has(result.hostname));
+  return result.success === true && allowedHosts.has(result.hostname || '');
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -152,8 +152,9 @@ async function startServer() {
         if (user) (req as Request & { sourceAoUser?: any }).sourceAoUser = user;
       }
       const isLogin = requestPath === '/api/auth/login';
+      const isLogout = requestPath === '/api/auth/logout';
       const isBootstrap = requestPath === '/api/auth/bootstrap-admin';
-      const isPublicWrite = req.method === 'POST' && !isLogin && !isBootstrap;
+      const isPublicWrite = req.method === 'POST' && !isLogin && !isLogout && !isBootstrap;
       const isTrackingLookup = req.method === 'GET' && /^\/api\/purchase-orders\/(?!export$)[^/]+$/.test(requestPath);
       if (isPublicWrite) {
         const turnstileSecret = process.env.TURNSTILE_SECRET_KEY?.trim();
