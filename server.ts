@@ -32,8 +32,12 @@ async function verifyTurnstileToken(token: string, remoteIp?: string): Promise<b
   });
   if (!response.ok) return false;
   const result = await response.json() as { success?: boolean; hostname?: string };
-  const allowedHosts = new Set(['comercialhmatiasps.com', 'www.comercialhmatiasps.com']);
-  return result.success === true && allowedHosts.has(result.hostname || '');
+  const allowedHosts = new Set([
+    'comercialhmatiasps.com',
+    'www.comercialhmatiasps.com',
+    ...(process.env.TURNSTILE_ALLOWED_HOSTNAMES || '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean),
+  ]);
+  return result.success === true && allowedHosts.has(String(result.hostname || '').toLowerCase());
 }
 
 const __filename = fileURLToPath(import.meta.url);
