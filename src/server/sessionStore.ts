@@ -80,7 +80,7 @@ export function createSessionStore(env: NodeJS.ProcessEnv = process.env): Sessio
   if (url && token) {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:') throw new Error('Session store URL must use HTTPS.');
-    return new UpstashSessionStore(url.replace(/\\/$/, ''), token);
+    return new UpstashSessionStore(url.endsWith('/') ? url.slice(0, -1) : url, token);
   }
   if (env.NODE_ENV === 'production') {
     throw new Error('Persistent sessions are required in production. Configure UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.');
