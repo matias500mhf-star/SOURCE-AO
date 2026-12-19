@@ -19,6 +19,23 @@ import { throughputTracker } from './src/server/throughputTracker.ts';
 import { runAngolaSearchGrounding } from './src/server/geminiGrounding.ts';
 import { createSessionStore } from './src/server/sessionStore.ts';
 
+async function verifyTurnstileToken(token: string, remoteIp?: string): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  if (!secret || !token) return false;
+  const body = new URLSearchParams({ secret, response: token });
+  if (remoteIp) body.set('remoteip', remoteIp);
+  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) return false;
+  const result = await response.json() as { success?: boolean; hostname?: string };
+  const allowedHosts = new Set(['comercialhmatiasps.com', 'www.comercialhmatiasps.com']);
+  return result.success === true && (!result.hostname || allowedHosts.has(result.hostname));
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -130,10 +147,29 @@ async function startServer() {
     }
     const isPublic = publicApiRoutes.some((rule) => rule.method === req.method && rule.path.test(requestPath));
     if (isPublic) {
+      if (requestPath === '/api/auth/me') {
+        const user = await requestUser(req);
+        if (user) (req as Request & { sourceAoUser?: any }).sourceAoUser = user;
+      }
       const isLogin = requestPath === '/api/auth/login';
       const isBootstrap = requestPath === '/api/auth/bootstrap-admin';
       const isPublicWrite = req.method === 'POST' && !isLogin && !isBootstrap;
       const isTrackingLookup = req.method === 'GET' && /^\/api\/purchase-orders\/(?!export$)[^/]+$/.test(requestPath);
+      if (isPublicWrite) {
+        const turnstileSecret = process.env.TURNSTILE_SECRET_KEY?.trim();
+        if (!turnstileSecret && process.env.NODE_ENV === 'production') {
+          return res.status(503).json({ error: 'Public intake protection is not configured. Contact the site administrator.' });
+        }
+        if (turnstileSecret) {
+          const token = String(req.body?.['cf-turnstile-response'] || req.body?.turnstileToken || req.body?.turnstile_token || '').trim();
+          try {
+            const valid = await verifyTurnstileToken(token, req.ip);
+            if (!valid) return res.status(403).json({ error: 'Human verification failed. Please try again.' });
+          } catch {
+            return res.status(503).json({ error: 'Human verification is temporarily unavailable.' });
+          }
+        }
+      }
       if (isLogin || isBootstrap || isPublicWrite || isTrackingLookup) {
         const limit = isLogin ? 10 : isBootstrap ? 3 : isTrackingLookup ? 60 : 30;
         const windowMs = 15 * 60 * 1000;
@@ -669,7 +705,7 @@ async function startServer() {
     res.json({
       ok: true,
       enabled: true,
-      turnstileRequired: Boolean(turnstileSiteKey),
+      turnstileRequired: process.env.NODE_ENV === 'production' || Boolean(process.env.TURNSTILE_SECRET_KEY),
       turnstileSiteKey: turnstileSiteKey || null,
       directSubmitSupported: true,
       endpoints: {
