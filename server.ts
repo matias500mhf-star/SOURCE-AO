@@ -115,7 +115,7 @@ async function startServer() {
   // Default-deny API access: only explicitly listed public intake and discovery routes bypass auth.
   const publicApiRoutes: Array<{ method: string; path: RegExp }> = [
     { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|automation\/status|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config|suppliers)$/ },
-    { method: 'GET', path: /^\/api\/purchase-orders\/[^/]+$/ },
+    { method: 'GET', path: /^\/api\/purchase-orders\/(?!export$)[^/]+$/ },
     { method: 'GET', path: /^\/api\/website-leads\/config$/ },
     { method: 'GET', path: /^\/api\/auth\/me$/ },
     { method: 'POST', path: /^\/api\/(sourcing-requests|partner-applications|website-leads|forms\/submit|sourcing\/commercial-order)$/ },
@@ -132,10 +132,11 @@ async function startServer() {
       const isLogin = requestPath === '/api/auth/login';
       const isBootstrap = requestPath === '/api/auth/bootstrap-admin';
       const isPublicWrite = req.method === 'POST' && !isLogin && !isBootstrap;
-      if (isLogin || isBootstrap || isPublicWrite) {
-        const limit = isLogin ? 10 : isBootstrap ? 3 : 30;
+      const isTrackingLookup = req.method === 'GET' && /^\/api\/purchase-orders\/(?!export$)[^/]+$/.test(requestPath);
+      if (isLogin || isBootstrap || isPublicWrite || isTrackingLookup) {
+        const limit = isLogin ? 10 : isBootstrap ? 3 : isTrackingLookup ? 60 : 30;
         const windowMs = 15 * 60 * 1000;
-        const bucketKey = (isLogin ? 'login:' : isBootstrap ? 'bootstrap:' : 'intake:') + (req.ip || 'unknown');
+        const bucketKey = (isLogin ? 'login:' : isBootstrap ? 'bootstrap:' : isTrackingLookup ? 'tracking:' : 'intake:') + (req.ip || 'unknown');
         const current = rateLimitBuckets.get(bucketKey);
         if (!current || current.resetAt <= Date.now()) {
           rateLimitBuckets.set(bucketKey, { count: 1, resetAt: Date.now() + windowMs });
