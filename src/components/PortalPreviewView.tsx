@@ -187,8 +187,8 @@ export default function PortalPreviewView({
   } | null>(null);
 
   // PO Tracking State
-  const [poCodeInput, setPoCodeInput] = useState('PO-AO-2026-0001');
-  const [poTokenInput, setPoTokenInput] = useState('po_tok_hmatias_demo_2026');
+  const [poCodeInput, setPoCodeInput] = useState('');
+  const [poTokenInput, setPoTokenInput] = useState('');
   const [trackedPo, setTrackedPo] = useState<PdfPurchaseOrderRecord | null>(null);
   const [poLoading, setPoLoading] = useState(false);
   const [poError, setPoError] = useState<string | null>(null);
@@ -1754,17 +1754,6 @@ export default function PortalPreviewView({
                     className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold transition-colors whitespace-nowrap"
                   >
                     {poLoading ? (en ? 'Checking...' : 'Consultando...') : en ? 'Track PO' : 'Consultar PO'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPoCodeInput('PO-AO-2026-0001');
-                      setPoTokenInput('po_tok_hmatias_demo_2026');
-                      lookupPurchaseOrder('PO-AO-2026-0001', 'po_tok_hmatias_demo_2026');
-                    }}
-                    className="px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium whitespace-nowrap"
-                  >
-                    {en ? 'Load Demo PO' : 'Carregar PO Demo'}
                   </button>
                 </div>
               </form>
