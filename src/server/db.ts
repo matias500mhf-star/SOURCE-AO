@@ -622,8 +622,12 @@ class DatabaseManager {
 
   public updateUserPasswordHash(userId: string, passwordHash: string): boolean {
     const user = this.findUserById(userId);
-    if (!user || !passwordHash.startsWith('scrypt
-
+    if (!user || !passwordHash.startsWith('scrypt' + '$')) return false;
+    user.passwordHash = passwordHash;
+    this.incrementRevision();
+    this.addAuditLog('AUTH_PASSWORD_BOOTSTRAPPED', user.id, 'Administrator password initialized through protected bootstrap.');
+    return true;
+  }
   // --- API Keys ---
   public getApiKeys(): ApiKey[] {
     return this.data.apiKeys;
