@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Lock, ArrowRight, Globe, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Lock, ArrowRight, Globe, AlertCircle } from 'lucide-react';
 
 export interface ConsoleUser {
   id: string;
@@ -15,12 +15,12 @@ export interface ConsoleUser {
 }
 
 interface ConsoleLoginGateProps {
-  onAuthenticated: (token: string, user: ConsoleUser) => void;
+  onAuthenticated: (user: ConsoleUser) => void;
   onOpenPortal: () => void;
 }
 
 export default function ConsoleLoginGate({ onAuthenticated, onOpenPortal }: ConsoleLoginGateProps) {
-  const [identifier, setIdentifier] = useState('matias_admin');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,11 +43,11 @@ export default function ConsoleLoginGate({ onAuthenticated, onOpenPortal }: Cons
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success || !data.token) {
+      if (!res.ok || !data.success || !data.user) {
         setError(data.error || 'Credenciais inválidas.');
         return;
       }
-      onAuthenticated(data.token, data.user);
+      onAuthenticated(data.user);
     } catch {
       setError('Erro de rede ao validar a sessão.');
     } finally {
@@ -90,7 +90,7 @@ export default function ConsoleLoginGate({ onAuthenticated, onOpenPortal }: Cons
               autoComplete="username"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="matias_admin"
+              placeholder="Utilizador configurado pelo administrador"
               className="w-full bg-slate-950 border border-slate-700 px-3.5 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-cyan-500"
             />
           </div>
@@ -119,23 +119,6 @@ export default function ConsoleLoginGate({ onAuthenticated, onOpenPortal }: Cons
             <ArrowRight className="w-4 h-4" />
           </button>
 
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Demo Admin: <code className="text-slate-200 font-mono">matias_admin</code></span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setIdentifier('matias_admin');
-                setPassword('admin123');
-                setError(null);
-              }}
-              className="text-cyan-400 hover:text-cyan-300 font-semibold"
-            >
-              Preencher Demo
-            </button>
-          </div>
         </form>
 
         <div className="text-center">

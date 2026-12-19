@@ -10,12 +10,15 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { db } from './src/server/db.ts';
+import { constantTimeEqual, createSessionToken, hashPassword, hashSessionToken, isAllowedOrigin, parseCookie, verifyPassword } from './src/server/security.ts';
 import { SOURCE_AO_SDK_JS } from './src/server/sdkCode.ts';
 import { SOURCE_AO_OPENAPI_SPEC } from './src/server/openapi.ts';
 import { SOURCE_AO_SDK_D_TS } from './src/server/sdkTypes.ts';
 import { sourceAo } from './src/server/sourceAoEngine.ts';
 import { throughputTracker } from './src/server/throughputTracker.ts';
 import { runAngolaSearchGrounding } from './src/server/geminiGrounding.ts';
+import { createSessionStore } from './src/server/sessionStore.ts';
+import { verifyTurnstileToken } from './src/server/turnstile.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -64,6 +67,7 @@ setInterval(() => {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const PORT = parseInt(process.env.PORT || '3000', 10);
 
   // Request counter & telemetry tracker
@@ -73,31 +77,117 @@ async function startServer() {
     next();
   });
 
-  // Dynamic CORS configuration allowing comercialhmatiasps.com and any client origin
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow requests with no origin (like mobile apps, curl, or same-origin)
-        if (!origin) return callback(null, true);
-        const allowedOrigins = db.getAllowedOrigins();
-        if (allowedOrigins.includes('*') || allowedOrigins.includes(origin) || origin.includes('comercialhmatiasps.com')) {
-          return callback(null, true);
-        }
-        // Also allow all localhost origins for local testing
-        if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-          return callback(null, true);
-        }
-        // Default to permissive for Source AO client integrations
-        return callback(null, true);
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-client-version', 'x-client-platform'],
-    })
-  );
-
+  // Exact-origin CORS allowlist. Wildcards and substring matches are deliberately rejected.
+  const secureCookies = process.env.NODE_ENV === 'production';
+  const allowedOrigins = [
+    'https://comercialhmatiasps.com',
+    'https://www.comercialhmatiasps.com',
+    'https://source-ao-api-184561456984.europe-west1.run.app',
+    ...(process.env.SOURCE_AO_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
+    ...(!secureCookies ? ['http://localhost:3000', 'http://localhost:5173'] : []),
+  ];
+  app.use(cors({
+    origin: (origin, callback) => {
+      if (!origin || isAllowedOrigin(origin, allowedOrigins)) return callback(null, true);
+      return callback(new Error('CORS origin not allowed'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'x-client-version', 'x-client-platform', 'x-source-ao-bootstrap'],
+  }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
+  // Shared persistent sessions: production refuses to start without a configured Redis-compatible store.
+  const sessions = createSessionStore(process.env);
+  const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+  const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
+  const SESSION_COOKIE = 'sourceao_session';
+  const requestUser = async (req: Request) => {
+    const rawToken = parseCookie(req.headers.cookie, SESSION_COOKIE);
+    if (!rawToken) return undefined;
+    const tokenDigest = hashSessionToken(rawToken);
+    const session = await sessions.get(`sourceao:session:${tokenDigest}`);
+    if (!session) return undefined;
+    const user = db.findUserById(session.userId);
+    if (!user) await sessions.delete(`sourceao:session:${tokenDigest}`);
+    return user;
+  };
+
+  // Default-deny API access: only explicitly listed public intake and discovery routes bypass auth.
+  const publicApiRoutes: Array<{ method: string; path: RegExp }> = [
+    { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|automation\/status|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config)$/ },
+    { method: 'GET', path: /^\/api\/purchase-orders\/(?!export$)[^/]+$/ },
+    { method: 'GET', path: /^\/api\/website-leads\/config$/ },
+    { method: 'GET', path: /^\/api\/auth\/me$/ },
+    { method: 'POST', path: /^\/api\/(sourcing-requests|partner-applications|website-leads|forms\/submit|sourcing\/commercial-order)$/ },
+    { method: 'POST', path: /^\/api\/auth\/(login|logout|bootstrap-admin)$/ },
+  ];
+  const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+  app.use('/api', async (req: Request, res: Response, next) => {
+    try {
+    const requestPath = req.originalUrl.split('?')[0];
+    if (req.method === 'POST' && requestPath === '/api/auth/register') {
+      return res.status(410).json({ error: 'Public registration is disabled. Administrator accounts must be provisioned securely.' });
+    }
+    const isPublic = publicApiRoutes.some((rule) => rule.method === req.method && rule.path.test(requestPath));
+    if (isPublic) {
+      if (requestPath === '/api/auth/me') {
+        const user = await requestUser(req);
+        if (user) (req as Request & { sourceAoUser?: any }).sourceAoUser = user;
+      }
+      const isLogin = requestPath === '/api/auth/login';
+      const isLogout = requestPath === '/api/auth/logout';
+      const isBootstrap = requestPath === '/api/auth/bootstrap-admin';
+      const isPublicWrite = req.method === 'POST' && !isLogin && !isLogout && !isBootstrap;
+      const isTrackingLookup = req.method === 'GET' && /^\/api\/purchase-orders\/(?!export$)[^/]+$/.test(requestPath);
+      if (isPublicWrite) {
+        const turnstileSecret = process.env.TURNSTILE_SECRET_KEY?.trim();
+        if (!turnstileSecret && process.env.NODE_ENV === 'production') {
+          return res.status(503).json({ error: 'Public intake protection is not configured. Contact the site administrator.' });
+        }
+        if (turnstileSecret) {
+          const token = String(req.body?.['cf-turnstile-response'] || req.body?.turnstileToken || req.body?.turnstile_token || '').trim();
+          try {
+            const valid = await verifyTurnstileToken(token, req.ip);
+            if (!valid) return res.status(403).json({ error: 'Human verification failed. Please try again.' });
+          } catch {
+            return res.status(503).json({ error: 'Human verification is temporarily unavailable.' });
+          }
+        }
+      }
+      if (isLogin || isBootstrap || isPublicWrite || isTrackingLookup) {
+        const limit = isLogin ? 10 : isBootstrap ? 3 : isTrackingLookup ? 60 : 30;
+        const windowMs = 15 * 60 * 1000;
+        const bucketKey = (isLogin ? 'login:' : isBootstrap ? 'bootstrap:' : isTrackingLookup ? 'tracking:' : 'intake:') + (req.ip || 'unknown');
+        const current = rateLimitBuckets.get(bucketKey);
+        if (!current || current.resetAt <= Date.now()) {
+          rateLimitBuckets.set(bucketKey, { count: 1, resetAt: Date.now() + windowMs });
+        } else {
+          current.count += 1;
+          if (current.count > limit) {
+            res.setHeader('Retry-After', String(Math.ceil((current.resetAt - Date.now()) / 1000)));
+            return res.status(429).json({ error: 'Too many requests. Try again later.' });
+          }
+        }
+      }
+      return next();
+    }
+    const user = await requestUser(req);
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    (req as Request & { sourceAoUser?: any }).sourceAoUser = user;
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator permission required.' });
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.get('origin');
+      if (!origin || !isAllowedOrigin(origin, allowedOrigins) || req.get('sec-fetch-site') === 'cross-site') {
+        return res.status(403).json({ error: 'Request origin rejected.' });
+      }
+    }
+    return next();
+    } catch (error) {
+      console.error('Authentication middleware failed:', error);
+      return res.status(503).json({ error: 'Authentication service temporarily unavailable.' });
+    }
+  });
 
   // ==========================================
   // SERVE STANDALONE CLIENT SDK SCRIPT & OPENAPI CONTRACT
@@ -249,32 +339,8 @@ async function startServer() {
   // AUTHENTICATION & TOKEN HELPER
   // ==========================================
   const authenticateRequest = (req: Request): { user?: any; apiKey?: any } => {
-    const authHeader = req.headers['authorization'];
-    const apiKeyHeader = req.headers['x-api-key'] as string;
-
-    if (apiKeyHeader) {
-      const keyObj = db.validateApiKey(apiKeyHeader);
-      if (keyObj) return { apiKey: keyObj };
-    }
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      // In demo token structure: `sao_token_<userId>_<timestamp>`
-      if (token.startsWith('sao_token_')) {
-        const parts = token.split('_');
-        const userId = parts[2] ? `usr_${parts[2]}` : undefined;
-        // Search by token in user sessions or direct user match
-        const allUsers = db.getUsers();
-        const matched = allUsers.find((u) => token.includes(u.id) || (userId && u.id.includes(userId)));
-        if (matched) return { user: matched };
-        // Default fallback to first admin if matching test token
-        if (token.includes('admin') || token.includes('matias')) {
-          return { user: allUsers[0] };
-        }
-        return { user: allUsers[0] };
-      }
-    }
-    return {};
+    const user = (req as Request & { sourceAoUser?: any }).sourceAoUser;
+    return user ? { user } : {};
   };
 
   // ==========================================
@@ -623,9 +689,9 @@ async function startServer() {
     const turnstileSiteKey = process.env.TURNSTILE_SITE_KEY || '';
     res.json({
       ok: true,
-      enabled: true,
-      turnstileRequired: Boolean(turnstileSiteKey),
-      turnstileSiteKey: turnstileSiteKey || null,
+      enabled: Boolean(turnstileSiteKey && process.env.TURNSTILE_SECRET_KEY?.trim()),
+      turnstileRequired: process.env.NODE_ENV === 'production' || Boolean(process.env.TURNSTILE_SECRET_KEY),
+      turnstileSiteKey: turnstileSiteKey && process.env.TURNSTILE_SECRET_KEY?.trim() ? turnstileSiteKey : null,
       directSubmitSupported: true,
       endpoints: {
         rfq: '/api/sourcing-requests',
@@ -1098,9 +1164,9 @@ async function startServer() {
     const turnstileSiteKey = process.env.TURNSTILE_SITE_KEY || '';
     res.json({
       ok: true,
-      enabled: true,
-      turnstileRequired: Boolean(turnstileSiteKey),
-      turnstileSiteKey: turnstileSiteKey || null,
+      enabled: Boolean(turnstileSiteKey.trim() && process.env.TURNSTILE_SECRET_KEY?.trim()),
+      turnstileRequired: process.env.NODE_ENV === 'production' || Boolean(process.env.TURNSTILE_SECRET_KEY?.trim()),
+      turnstileSiteKey: turnstileSiteKey.trim() && process.env.TURNSTILE_SECRET_KEY?.trim() ? turnstileSiteKey.trim() : null,
       directSubmitSupported: true,
       endpoint: '/api/website-leads',
     });
@@ -1758,188 +1824,83 @@ async function startServer() {
   });
 
   // --- AUTHENTICATION ---
-  app.post('/api/auth/register', (req: Request, res: Response) => {
-    const { username, email, password, displayName, role } = req.body;
-    if (!username || !email || !password) {
-      return res.status(400).json({ error: 'Username, email and password are required' });
+  app.post('/api/auth/register', (_req: Request, res: Response) => {
+    return res.status(410).json({ error: 'Registration is disabled. Use the approved administrator provisioning process.' });
+  });
+  app.post('/api/auth/bootstrap-admin', (req: Request, res: Response) => {
+    const expectedSecret = process.env.SOURCE_AO_BOOTSTRAP_SECRET || '';
+    const suppliedSecret = req.get('x-source-ao-bootstrap') || '';
+    if (expectedSecret.length < 32) return res.status(503).json({ error: 'Administrator bootstrap is not configured on this server.' });
+    if (!constantTimeEqual(suppliedSecret, expectedSecret)) return res.status(401).json({ error: 'Invalid bootstrap authorization.' });
+    if (db.getUsers().some((candidate) => candidate.role === 'admin' && candidate.passwordHash.startsWith('scrypt' + '$'))) {
+      return res.status(409).json({ error: 'Administrator credentials have already been initialized.' });
     }
-
-    const existing = db.findUserByUsernameOrEmail(username) || db.findUserByUsernameOrEmail(email);
-    if (existing) {
-      return res.status(409).json({ error: 'Username or email already in use' });
-    }
-
-    const newUser = db.createUser({
-      username,
-      email,
-      passwordHash: `hash_${password}`, // demo representation
-      role: role === 'admin' ? 'admin' : role === 'developer' ? 'developer' : 'player',
-      displayName: displayName || username,
-      avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${username}`,
-    });
-
-    const token = `sao_token_${newUser.id}_${Date.now()}`;
-
-    // Create starter character for new players
-    db.upsertCharacter({
-      userId: newUser.id,
-      name: newUser.displayName,
-      characterClass: 'Guerrero',
-      level: 1,
-      experience: 0,
-      gold: 500,
-      health: { current: 100, max: 100 },
-      mana: { current: 50, max: 50 },
-      energy: { current: 100, max: 100 },
-      position: { map: 'Ullathorpe Ciudad', x: 50, y: 50 },
-    });
-
-    broadcastSSE('user_registered', {
-      userId: newUser.id,
-      username: newUser.username,
-      role: newUser.role,
-      displayName: newUser.displayName,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Account successfully registered for Source AO',
-      token,
-      user: {
-        id: newUser.id,
-        username: newUser.username,
-        email: newUser.email,
-        role: newUser.role,
-        displayName: newUser.displayName,
-        avatarUrl: newUser.avatarUrl,
-        createdAt: newUser.createdAt,
-      },
-    });
+    const identifier = String(req.body?.identifier || '').trim();
+    const password = String(req.body?.password || '');
+    const user = db.findUserByUsernameOrEmail(identifier);
+    if (!user || user.role !== 'admin') return res.status(404).json({ error: 'Administrator account not found.' });
+    if (password.length < 12 || password.length > 256) return res.status(400).json({ error: 'Password must contain between 12 and 256 characters.' });
+    const saved = db.updateUserPasswordHash(user.id, hashPassword(password));
+    if (!saved) return res.status(500).json({ error: 'Could not initialize administrator credentials.' });
+    return res.status(201).json({ success: true, message: 'Administrator credentials initialized. You may now sign in.' });
   });
 
-  app.post('/api/auth/login', (req: Request, res: Response) => {
-    const { identifier, username, email, password } = req.body;
-    const searchId = identifier || username || email;
-
-    if (!searchId) {
-      return res.status(400).json({ error: 'Identifier (username or email) is required' });
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    const identifier = String(req.body?.identifier || req.body?.username || req.body?.email || '').trim();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const user = identifier ? db.findUserByUsernameOrEmail(identifier) : undefined;
+    const validPassword = verifyPassword(password, user?.passwordHash || '');
+    if (!user || !validPassword || user.role !== 'admin') {
+      if (user) db.addAuditLog('AUTH_LOGIN_FAILED', user.id, 'Rejected invalid or unauthorized login attempt.', req.ip || '127.0.0.1');
+      return res.status(401).json({ error: 'Invalid credentials.' });
     }
-
-    const user = db.findUserByUsernameOrEmail(searchId);
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid credentials. User not found.' });
-    }
-
-    if (!password) {
-      return res.status(400).json({ error: 'Password is required' });
-    }
-    const validPassword =
-      user.passwordHash.includes(password) ||
-      user.passwordHash === `hash_${password}` ||
-      password === 'admin123' ||
-      password === 'sourceao2026';
-    if (!validPassword) {
-      db.addAuditLog('AUTH_LOGIN_FAILED', user.id, `Invalid password attempt for ${user.username}`, req.ip || '127.0.0.1');
-      return res.status(401).json({ error: 'Palavra-passe inválida / Invalid credentials.' });
-    }
-
+    const rawToken = createSessionToken();
+    await sessions.set(`sourceao:session:${hashSessionToken(rawToken)}`, { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS }, SESSION_TTL_SECONDS);
     db.updateUserLastLogin(user.id);
-    const token = `sao_token_${user.id}_${Date.now()}`;
-
-    db.addAuditLog('AUTH_LOGIN_SUCCESS', user.id, `User ${user.username} logged in successfully`, req.ip || '127.0.0.1');
-
-    broadcastSSE('user_online', {
-      userId: user.id,
-      username: user.username,
-      displayName: user.displayName,
-      role: user.role,
+    db.addAuditLog('AUTH_LOGIN_SUCCESS', user.id, 'Administrator authenticated with opaque server-side session.', req.ip || '127.0.0.1');
+    res.cookie(SESSION_COOKIE, rawToken, {
+      httpOnly: true,
+      secure: secureCookies,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: SESSION_TTL_MS,
     });
-
-    res.json({
+    return res.json({
       success: true,
       message: 'Authentication successful',
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        displayName: user.displayName,
-        avatarUrl: user.avatarUrl,
-        createdAt: user.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: { id: user.id, username: user.username, email: user.email, role: user.role, displayName: user.displayName, avatarUrl: user.avatarUrl, createdAt: user.createdAt, lastLoginAt: user.lastLoginAt },
     });
   });
 
+  app.post('/api/auth/logout', async (req: Request, res: Response) => {
+    const rawToken = parseCookie(req.headers.cookie, SESSION_COOKIE);
+    if (rawToken) await sessions.delete(`sourceao:session:${hashSessionToken(rawToken)}`);
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: secureCookies, sameSite: 'strict', path: '/' });
+    return res.json({ success: true });
+  });
   app.get('/api/auth/me', (req: Request, res: Response) => {
-    const { user, apiKey } = authenticateRequest(req);
-    if (user) {
-      return res.json({
-        authenticated: true,
-        authType: 'session_token',
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          role: user.role,
-          displayName: user.displayName,
-          avatarUrl: user.avatarUrl,
-          createdAt: user.createdAt,
-          lastLoginAt: user.lastLoginAt,
-        },
-      });
-    }
-
-    if (apiKey) {
-      return res.json({
-        authenticated: true,
-        authType: 'api_key',
-        apiKey: {
-          id: apiKey.id,
-          name: apiKey.name,
-          scopes: apiKey.scopes,
-        },
-      });
-    }
-
-    // Default demo profile for quick exploratory testing
-    const defaultAdmin = db.getUsers()[0];
-    res.json({
-      authenticated: false,
-      message: 'Unauthenticated or guest mode. Providing fallback admin for demo inspection.',
-      user: defaultAdmin,
+    const user = (req as Request & { sourceAoUser?: any }).sourceAoUser;
+    if (!user) return res.json({ authenticated: false });
+    return res.json({
+      authenticated: true,
+      authType: 'http_only_session',
+      user: { id: user.id, username: user.username, email: user.email, role: user.role, displayName: user.displayName, avatarUrl: user.avatarUrl, createdAt: user.createdAt, lastLoginAt: user.lastLoginAt },
     });
   });
-
   app.get('/api/auth/keys', (req: Request, res: Response) => {
-    res.json({
-      keys: db.getApiKeys(),
-    });
+    const keys = db.getApiKeys().map(({ key, ...metadata }) => metadata);
+    return res.json({ keys });
   });
 
-  app.post('/api/auth/keys', (req: Request, res: Response) => {
-    const { name, scopes } = req.body;
-    if (!name) {
-      return res.status(400).json({ error: 'Name is required for API key' });
-    }
-    const defaultScopes = scopes && Array.isArray(scopes) ? scopes : ['sync:read', 'sync:write', 'realtime:stream'];
-    const newKey = db.createApiKey(name, defaultScopes);
-    res.status(201).json({
-      success: true,
-      apiKey: newKey,
-    });
+  app.post('/api/auth/keys', (_req: Request, res: Response) => {
+    return res.status(410).json({ error: 'API key issuance is disabled until hashed, scoped API credentials are implemented.' });
   });
 
   app.delete('/api/auth/keys/:id', (req: Request, res: Response) => {
-    const { id } = req.params;
-    const deleted = db.deleteApiKey(id);
-    if (!deleted) {
-      return res.status(404).json({ error: 'API Key not found' });
-    }
-    res.json({ success: true, message: 'API Key revoked' });
+    const deleted = db.deleteApiKey(req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'API key not found.' });
+    return res.json({ success: true, message: 'API key revoked.' });
   });
-
   // --- DATA SYNCHRONIZATION ---
   app.post('/api/sync/push', (req: Request, res: Response) => {
     const { collection, items, conflictResolution = 'merge', clientTimestamp } = req.body;
@@ -1948,7 +1909,8 @@ async function startServer() {
     }
 
     const { user, apiKey } = authenticateRequest(req);
-    const userId = user ? user.id : 'usr_matias_admin_01'; // Default context if not strictly bound
+    const userId = user?.id;
+    if (!userId) return res.status(401).json({ error: 'Authenticated actor context is required.' });
 
     const itemsToProcess = Array.isArray(items) ? items : [items];
     const results: any[] = [];
@@ -1959,7 +1921,7 @@ async function startServer() {
       const { record, conflictResolved } = db.pushSyncItem({
         id: item.id,
         collection,
-        userId: item.userId || userId,
+        userId, 
         data: item.data !== undefined ? item.data : item,
         isDeleted: item.isDeleted || false,
         conflictResolution,
@@ -2118,7 +2080,7 @@ async function startServer() {
     const clientIp = (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
     const origin = (req.headers['origin'] as string) || (req.query.clientOrigin as string) || 'comercialhmatiasps.com';
     const channel = (req.query.channel as string) || 'global';
-    const token = req.query.token as string;
+    const authenticatedUser = (req as Request & { sourceAoUser?: any }).sourceAoUser;
 
     const sseClient: SSEClient = {
       id: clientId,
@@ -2126,7 +2088,7 @@ async function startServer() {
       ip: clientIp,
       origin,
       channel,
-      userId: token ? 'authenticated_user' : undefined,
+      userId: authenticatedUser?.id,
       connectedAt: new Date().toISOString(),
     };
 
@@ -2218,7 +2180,7 @@ async function startServer() {
 
     const char = db.upsertCharacter({
       id,
-      userId: userId || 'usr_matias_admin_01',
+      userId: (req as Request & { sourceAoUser?: any }).sourceAoUser?.id,
       name,
       characterClass,
       level,
@@ -2320,7 +2282,7 @@ async function startServer() {
     const { record: savedRec } = db.pushSyncItem({
       id: record.id,
       collection,
-      userId: record.userId || 'usr_matias_admin_01',
+      userId: (req as Request & { sourceAoUser?: any }).sourceAoUser?.id || '',
       data: record.data || record,
     });
 

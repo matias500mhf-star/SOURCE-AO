@@ -102,13 +102,6 @@ export default function App() {
       return 'console';
     }
   });
-  const [consoleToken, setConsoleToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('hmatias_console_token');
-    } catch {
-      return null;
-    }
-  });
   const [consoleUser, setConsoleUser] = useState<ConsoleUser | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<'sourcing_suite' | 'contract' | 'overview' | 'api' | 'auth' | 'sync' | 'realtime' | 'database' | 'integration'>('sourcing_suite');
@@ -120,24 +113,13 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const verifySession = async () => {
-      if (!consoleToken) {
-        if (active) {
-          setConsoleUser(null);
-          setAuthChecking(false);
-        }
-        return;
-      }
       try {
-        const res = await fetch('/api/auth/me', {
-          headers: { Authorization: `Bearer ${consoleToken}` },
-        });
+        const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
         const data = await res.json().catch(() => ({}));
         if (active) {
           if (res.ok && data.authenticated && data.user) {
             setConsoleUser(data.user);
           } else {
-            localStorage.removeItem('hmatias_console_token');
-            setConsoleToken(null);
             setConsoleUser(null);
           }
         }
@@ -151,22 +133,17 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [consoleToken]);
+  }, []);
 
-  const handleConsoleAuthenticated = (token: string, user: ConsoleUser) => {
-    try {
-      localStorage.setItem('hmatias_console_token', token);
-    } catch {}
-    setConsoleToken(token);
+
+
+  const handleConsoleAuthenticated = (user: ConsoleUser) => {
     setConsoleUser(user);
     setAuthChecking(false);
   };
 
   const handleConsoleLogout = () => {
-    try {
-      localStorage.removeItem('hmatias_console_token');
-    } catch {}
-    setConsoleToken(null);
+    void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
     setConsoleUser(null);
   };
 
@@ -843,11 +820,11 @@ function ApiExplorerView({
       category: 'Authentication',
       method: 'POST',
       url: '/api/auth/login',
-      defaultBody: JSON.stringify({ identifier: 'matias_admin', password: 'admin123' }, null, 2),
+      defaultBody: JSON.stringify({ identifier: 'ADMIN_USERNAME', password: 'USE_YOUR_CONFIGURED_PASSWORD' }, null, 2),
     },
     {
       id: 'auth_register',
-      name: 'Register User',
+      name: 'Public Registration (Disabled)',
       category: 'Authentication',
       method: 'POST',
       url: '/api/auth/register',
@@ -855,7 +832,7 @@ function ApiExplorerView({
         {
           username: `adventurer_${Math.floor(Math.random() * 900 + 100)}`,
           email: `hero_${Date.now()}@source-ao.game`,
-          password: 'secure_password_2026',
+          password: 'CHANGE_TO_A_UNIQUE_PASSWORD_14+_CHARS',
           displayName: 'Nuevo Paladín',
           role: 'player',
         },
@@ -865,7 +842,7 @@ function ApiExplorerView({
     },
     {
       id: 'auth_me',
-      name: 'Verify Token & Get Profile',
+      name: 'Verify Session & Get Profile',
       category: 'Authentication',
       method: 'GET',
       url: '/api/auth/me',
@@ -873,7 +850,7 @@ function ApiExplorerView({
     },
     {
       id: 'auth_keys',
-      name: 'List Active API Keys',
+      name: 'List Legacy API Keys (Revoked)',
       category: 'Authentication',
       method: 'GET',
       url: '/api/auth/keys',
@@ -1112,8 +1089,7 @@ function ApiExplorerView({
         method: currentEp.method,
         headers: {
           'Content-Type': 'application/json',
-          'x-api-key': 'sao_live_comercial_matias_9948271',
-        },
+                  },
       };
 
       if (currentEp.method === 'POST' && reqBody.trim()) {
@@ -1149,7 +1125,7 @@ function ApiExplorerView({
 
   const curlCommand = `curl -X ${currentEp.method} "${window.location.origin}${currentEp.url}" \\
   -H "Content-Type: application/json" \\
-  -H "x-api-key: sao_live_comercial_matias_9948271" ${
+  -b "source_ao_session=YOUR_SESSION_COOKIE" ${
     currentEp.method === 'POST' && reqBody ? `\\\n  -d '${reqBody.replace(/'/g, `'\\''`)}'` : ''
   }`;
 
@@ -1347,7 +1323,7 @@ function AuthView({
   // New user form
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('pass1234');
+  const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<'player' | 'developer' | 'admin'>('player');
   const [creatingUser, setCreatingUser] = useState(false);
   const [authSuccessMsg, setAuthSuccessMsg] = useState('');
@@ -1453,7 +1429,7 @@ function AuthView({
           <span>User Authentication &amp; API Key Management</span>
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          Issue scoped API keys for <code className="text-cyan-300">comercialhmatiasps.com</code>, manage user accounts, roles, and session tokens.
+          Manage administrator access. Legacy API keys and public registration are disabled while secure credential provisioning is completed.
         </p>
       </div>
 
@@ -1461,29 +1437,13 @@ function AuthView({
       <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-semibold text-white text-sm">Active API Keys (for External Clients)</h3>
+            <h3 className="font-semibold text-white text-sm">Legacy API Keys — Revoked</h3>
             <p className="text-xs text-slate-400">
-              Web applications on <code className="text-slate-300">comercialhmatiasps.com</code> use these keys in the <code className="text-slate-300">x-api-key</code> header.
+              Legacy plaintext keys have been invalidated. New API-key issuance is disabled until hashed, scoped credentials are implemented.
             </p>
           </div>
 
-          <form onSubmit={handleCreateKey} className="flex items-center space-x-2">
-            <input
-              type="text"
-              value={newKeyName}
-              onChange={(e) => setNewKeyName(e.target.value)}
-              placeholder="Key label or client name"
-              className="bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-60"
-            />
-            <button
-              type="submit"
-              disabled={creatingKey || !newKeyName.trim()}
-              className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create Key</span>
-            </button>
-          </form>
+          <p className="text-xs text-amber-300">API-key creation is temporarily disabled.</p>
         </div>
 
         <div className="space-y-3">
@@ -1560,60 +1520,7 @@ function AuthView({
             </div>
           )}
 
-          <form onSubmit={handleCreateUser} className="space-y-3">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Username</label>
-              <input
-                type="text"
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="e.g. paladin_matias"
-                required
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Email</label>
-              <input
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="user@source-ao.game"
-                required
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Role</label>
-              <select
-                value={newRole}
-                onChange={(e) => setNewRole(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-              >
-                <option value="player">Player (Default)</option>
-                <option value="developer">Developer</option>
-                <option value="admin">Admin / GameMaster</option>
-              </select>
-            </div>
-            <button
-              type="submit"
-              disabled={creatingUser}
-              className="w-full py-2 bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>{creatingUser ? 'Creating...' : 'Register User'}</span>
-            </button>
-          </form>
+          <p className="text-xs text-amber-300">Public registration and account creation are disabled. Administrator provisioning requires the protected bootstrap process.</p>
         </div>
 
         {/* Existing Users Table */}
@@ -1831,7 +1738,7 @@ function SyncView({
           dateFormatted: new Date(item.updatedAt || Date.now()).toLocaleString('en-US'),
           collection: item.collection || collection,
           action: 'SNAPSHOT_RECORD',
-          userId: item.userId || 'usr_matias_admin_01',
+          userId: item.userId || 'authenticated_admin',
           itemsCount: 1,
           conflictResolution: 'merge',
           status: 'COMMITTED',
@@ -2676,14 +2583,14 @@ function IntegrationView({
   // Step 2: Initialize Source AO Client
   const sao = new SourceAOClient({
     apiUrl: '${window.location.origin}',
-    apiKey: 'sao_live_comercial_matias_9948271',
+    apiKey: 'YOUR_SERVER_SIDE_API_KEY',
     autoConnectRealtime: true // Connects to SSE automatically
   });
 
   // Step 3: Handle User Authentication
   async function userLogin() {
     try {
-      const res = await sao.auth.login('matias_admin', 'admin123');
+      const res = await sao.auth.login('ADMIN_USERNAME', 'USE_YOUR_CONFIGURED_PASSWORD');
       console.log('Logged in user:', res.user);
       alert('Welcome back, ' + res.user.displayName);
     } catch (err) {
@@ -2723,7 +2630,7 @@ export function useSourceAO() {
     script.onload = () => {
       const sao = new window.SourceAOClient({
         apiUrl: '${window.location.origin}',
-        apiKey: 'sao_live_comercial_matias_9948271',
+        apiKey: 'YOUR_SERVER_SIDE_API_KEY',
         autoConnectRealtime: true,
       });
 

@@ -250,7 +250,6 @@ const getInitialSeed = (): DatabaseSchema => ({
     'https://www.comercialhmatiasps.com',
     'http://localhost:3000',
     'http://localhost:5173',
-    '*'
   ],
   sourcingRfqCounter: 42,
   sourcingRequests: [],
@@ -263,7 +262,7 @@ const getInitialSeed = (): DatabaseSchema => ({
     {
       id: 'po_ao_2026_0001',
       po_code: 'PO-AO-2026-0001',
-      client_token: 'po_tok_hmatias_demo_2026',
+      client_token: '',
       rfq_reference: 'RFQ-AO-2026-0042',
       supplier_name: 'HMATIAS Supply & Parceiros Angola',
       location: 'Viana, Luanda',
@@ -316,30 +315,13 @@ const getInitialSeed = (): DatabaseSchema => ({
     lastWorldEventTime: new Date(Date.now() - 3600000).toISOString(),
     dayNightCycle: 'DAY',
   },
-  apiKeys: [
-    {
-      id: 'key_live_default_01',
-      key: 'sao_live_comercial_matias_9948271',
-      name: 'Comercial H Matias PS Production Key',
-      scopes: ['auth:users', 'sync:read', 'sync:write', 'realtime:stream', 'realtime:broadcast', 'admin:read'],
-      createdAt: new Date(Date.now() - 86400000 * 30).toISOString(),
-      lastUsedAt: new Date().toISOString(),
-    },
-    {
-      id: 'key_test_sandbox_02',
-      key: 'sao_test_sandbox_matias_1120394',
-      name: 'Sandbox Test Client (Development)',
-      scopes: ['sync:read', 'sync:write', 'realtime:stream'],
-      createdAt: new Date(Date.now() - 86400000 * 10).toISOString(),
-      lastUsedAt: new Date(Date.now() - 7200000).toISOString(),
-    }
-  ],
+  apiKeys: [],
   users: [
     {
       id: 'usr_matias_admin_01',
       username: 'matias_admin',
       email: 'matias500.MHF@gmail.com',
-      passwordHash: 'argon2_hashed_matias_secure_2026', // In production simulated
+      passwordHash: '', // Provision through the protected bootstrap flow.
       role: 'admin',
       displayName: 'Matias H. PS (Director)',
       avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
@@ -351,7 +333,7 @@ const getInitialSeed = (): DatabaseSchema => ({
       id: 'usr_valkyrie_player_02',
       username: 'valkyrie_warrior',
       email: 'valkyrie@source-ao.game',
-      passwordHash: 'argon2_hashed_valk_2026',
+      passwordHash: '', // No demo credentials.
       role: 'player',
       displayName: 'Valquiria Real',
       avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
@@ -362,7 +344,7 @@ const getInitialSeed = (): DatabaseSchema => ({
       id: 'usr_elrond_dev_03',
       username: 'archmage_elrond',
       email: 'elrond@source-ao.game',
-      passwordHash: 'argon2_hashed_elrond_2026',
+      passwordHash: '', // No demo credentials.
       role: 'developer',
       displayName: 'Archmage Elrond',
       avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
@@ -556,6 +538,28 @@ class DatabaseManager {
           parsed.purchaseOrders = getInitialSeed().purchaseOrders || [];
           changed = true;
         }
+        // Remove the known demo PO bearer token from persisted seed data.
+        if (Array.isArray(parsed.purchaseOrders)) {
+          let poTokensChanged = false;
+          parsed.purchaseOrders = parsed.purchaseOrders.map((po: any) => {
+            if (po?.client_token === 'po_tok_hmatias_demo_2026') {
+              poTokensChanged = true;
+              return { ...po, client_token: '' };
+            }
+            return po;
+          });
+          if (poTokensChanged) changed = true;
+        }
+        // Legacy API keys were stored in plaintext and may have been exposed in repository history.
+        if (Array.isArray(parsed.apiKeys) && parsed.apiKeys.length > 0) {
+          parsed.apiKeys = [];
+          changed = true;
+        }
+        // Wildcard CORS is never accepted; allowed origins are configured explicitly at runtime.
+        if (Array.isArray(parsed.allowedOrigins) && parsed.allowedOrigins.includes('*')) {
+          parsed.allowedOrigins = parsed.allowedOrigins.filter((origin: string) => origin !== '*');
+          changed = true;
+        }
         if (changed) this.persist(parsed);
         return parsed;
       }
@@ -628,6 +632,14 @@ class DatabaseManager {
     }
   }
 
+  public updateUserPasswordHash(userId: string, passwordHash: string): boolean {
+    const user = this.findUserById(userId);
+    if (!user || !passwordHash.startsWith('scrypt' + '$')) return false;
+    user.passwordHash = passwordHash;
+    this.incrementRevision();
+    this.addAuditLog('AUTH_PASSWORD_BOOTSTRAPPED', user.id, 'Administrator password initialized through protected bootstrap.');
+    return true;
+  }
   // --- API Keys ---
   public getApiKeys(): ApiKey[] {
     return this.data.apiKeys;
