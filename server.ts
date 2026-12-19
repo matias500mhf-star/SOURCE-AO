@@ -10,6 +10,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { db } from './src/server/db.ts';
+import { constantTimeEqual, createSessionToken, hashPassword, hashSessionToken, isAllowedOrigin, parseCookie, verifyPassword } from './src/server/security.ts';
 import { SOURCE_AO_SDK_JS } from './src/server/sdkCode.ts';
 import { SOURCE_AO_OPENAPI_SPEC } from './src/server/openapi.ts';
 import { SOURCE_AO_SDK_D_TS } from './src/server/sdkTypes.ts';
@@ -73,31 +74,91 @@ async function startServer() {
     next();
   });
 
-  // Dynamic CORS configuration allowing comercialhmatiasps.com and any client origin
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow requests with no origin (like mobile apps, curl, or same-origin)
-        if (!origin) return callback(null, true);
-        const allowedOrigins = db.getAllowedOrigins();
-        if (allowedOrigins.includes('*') || allowedOrigins.includes(origin) || origin.includes('comercialhmatiasps.com')) {
-          return callback(null, true);
-        }
-        // Also allow all localhost origins for local testing
-        if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-          return callback(null, true);
-        }
-        // Default to permissive for Source AO client integrations
-        return callback(null, true);
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-client-version', 'x-client-platform'],
-    })
-  );
-
+  // Exact-origin CORS allowlist. Wildcards and substring matches are deliberately rejected.
+  const secureCookies = process.env.NODE_ENV === 'production';
+  const allowedOrigins = [
+    'https://comercialhmatiasps.com',
+    'https://www.comercialhmatiasps.com',
+    ...(process.env.SOURCE_AO_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
+    ...(!secureCookies ? ['http://localhost:3000', 'http://localhost:5173'] : []),
+  ];
+  app.use(cors({
+    origin: (origin, callback) => {
+      if (!origin || isAllowedOrigin(origin, allowedOrigins)) return callback(null, true);
+      return callback(new Error('CORS origin not allowed'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'x-client-version', 'x-client-platform', 'x-source-ao-bootstrap'],
+  }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
+  // Opaque, server-side sessions. Only a SHA-256 digest of the browser token is retained.
+  const sessions = new Map<string, { userId: string; expiresAt: number }>();
+  const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+  const SESSION_COOKIE = 'sourceao_session';
+  const requestUser = (req: Request) => {
+    const rawToken = parseCookie(req.headers.cookie, SESSION_COOKIE);
+    if (!rawToken) return undefined;
+    const tokenDigest = hashSessionToken(rawToken);
+    const session = sessions.get(tokenDigest);
+    if (!session) return undefined;
+    if (session.expiresAt <= Date.now()) {
+      sessions.delete(tokenDigest);
+      return undefined;
+    }
+    const user = db.findUserById(session.userId);
+    if (!user) sessions.delete(tokenDigest);
+    return user;
+  };
+
+  // Default-deny API access: only explicitly listed public intake and discovery routes bypass auth.
+  const publicApiRoutes: Array<{ method: string; path: RegExp }> = [
+    { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config|suppliers)$/ },
+    { method: 'GET', path: /^\/api\/website-leads\/config$/ },
+    { method: 'GET', path: /^\/api\/auth\/me$/ },
+    { method: 'POST', path: /^\/api\/(sourcing-requests|partner-applications|website-leads|forms\/submit)$/ },
+    { method: 'POST', path: /^\/api\/auth\/(login|logout|bootstrap-admin)$/ },
+  ];
+  const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+  app.use('/api', (req: Request, res: Response, next) => {
+    const requestPath = req.originalUrl.split('?')[0];
+    if (req.method === 'POST' && requestPath === '/api/auth/register') {
+      return res.status(410).json({ error: 'Public registration is disabled. Administrator accounts must be provisioned securely.' });
+    }
+    const isPublic = publicApiRoutes.some((rule) => rule.method === req.method && rule.path.test(requestPath));
+    if (isPublic) {
+      const isLogin = requestPath === '/api/auth/login';
+      const isBootstrap = requestPath === '/api/auth/bootstrap-admin';
+      const isPublicWrite = req.method === 'POST' && !isLogin && !isBootstrap;
+      if (isLogin || isBootstrap || isPublicWrite) {
+        const limit = isLogin ? 10 : isBootstrap ? 3 : 30;
+        const windowMs = 15 * 60 * 1000;
+        const bucketKey = (isLogin ? 'login:' : isBootstrap ? 'bootstrap:' : 'intake:') + (req.ip || 'unknown');
+        const current = rateLimitBuckets.get(bucketKey);
+        if (!current || current.resetAt <= Date.now()) {
+          rateLimitBuckets.set(bucketKey, { count: 1, resetAt: Date.now() + windowMs });
+        } else {
+          current.count += 1;
+          if (current.count > limit) {
+            res.setHeader('Retry-After', String(Math.ceil((current.resetAt - Date.now()) / 1000)));
+            return res.status(429).json({ error: 'Too many requests. Try again later.' });
+          }
+        }
+      }
+      return next();
+    }
+    const user = requestUser(req);
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator permission required.' });
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.get('origin');
+      if (!origin || !isAllowedOrigin(origin, allowedOrigins) || req.get('sec-fetch-site') === 'cross-site') {
+        return res.status(403).json({ error: 'Request origin rejected.' });
+      }
+    }
+    return next();
+  });
 
   // ==========================================
   // SERVE STANDALONE CLIENT SDK SCRIPT & OPENAPI CONTRACT
@@ -249,32 +310,8 @@ async function startServer() {
   // AUTHENTICATION & TOKEN HELPER
   // ==========================================
   const authenticateRequest = (req: Request): { user?: any; apiKey?: any } => {
-    const authHeader = req.headers['authorization'];
-    const apiKeyHeader = req.headers['x-api-key'] as string;
-
-    if (apiKeyHeader) {
-      const keyObj = db.validateApiKey(apiKeyHeader);
-      if (keyObj) return { apiKey: keyObj };
-    }
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      // In demo token structure: `sao_token_<userId>_<timestamp>`
-      if (token.startsWith('sao_token_')) {
-        const parts = token.split('_');
-        const userId = parts[2] ? `usr_${parts[2]}` : undefined;
-        // Search by token in user sessions or direct user match
-        const allUsers = db.getUsers();
-        const matched = allUsers.find((u) => token.includes(u.id) || (userId && u.id.includes(userId)));
-        if (matched) return { user: matched };
-        // Default fallback to first admin if matching test token
-        if (token.includes('admin') || token.includes('matias')) {
-          return { user: allUsers[0] };
-        }
-        return { user: allUsers[0] };
-      }
-    }
-    return {};
+    const user = requestUser(req);
+    return user ? { user } : {};
   };
 
   // ==========================================
@@ -1817,129 +1854,80 @@ async function startServer() {
     });
   });
 
+  app.post('/api/auth/bootstrap-admin', (req: Request, res: Response) => {
+    const expectedSecret = process.env.SOURCE_AO_BOOTSTRAP_SECRET || '';
+    const suppliedSecret = req.get('x-source-ao-bootstrap') || '';
+    if (expectedSecret.length < 32) return res.status(503).json({ error: 'Administrator bootstrap is not configured on this server.' });
+    if (!constantTimeEqual(suppliedSecret, expectedSecret)) return res.status(401).json({ error: 'Invalid bootstrap authorization.' });
+    if (db.getUsers().some((candidate) => candidate.role === 'admin' && candidate.passwordHash.startsWith('scrypt' + '$'))) {
+      return res.status(409).json({ error: 'Administrator credentials have already been initialized.' });
+    }
+    const identifier = String(req.body?.identifier || '').trim();
+    const password = String(req.body?.password || '');
+    const user = db.findUserByUsernameOrEmail(identifier);
+    if (!user || user.role !== 'admin') return res.status(404).json({ error: 'Administrator account not found.' });
+    if (password.length < 12 || password.length > 256) return res.status(400).json({ error: 'Password must contain between 12 and 256 characters.' });
+    const saved = db.updateUserPasswordHash(user.id, hashPassword(password));
+    if (!saved) return res.status(500).json({ error: 'Could not initialize administrator credentials.' });
+    return res.status(201).json({ success: true, message: 'Administrator credentials initialized. You may now sign in.' });
+  });
+
   app.post('/api/auth/login', (req: Request, res: Response) => {
-    const { identifier, username, email, password } = req.body;
-    const searchId = identifier || username || email;
-
-    if (!searchId) {
-      return res.status(400).json({ error: 'Identifier (username or email) is required' });
+    const identifier = String(req.body?.identifier || req.body?.username || req.body?.email || '').trim();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const user = identifier ? db.findUserByUsernameOrEmail(identifier) : undefined;
+    const validPassword = verifyPassword(password, user?.passwordHash || '');
+    if (!user || !validPassword || user.role !== 'admin') {
+      if (user) db.addAuditLog('AUTH_LOGIN_FAILED', user.id, 'Rejected invalid or unauthorized login attempt.', req.ip || '127.0.0.1');
+      return res.status(401).json({ error: 'Invalid credentials.' });
     }
-
-    const user = db.findUserByUsernameOrEmail(searchId);
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid credentials. User not found.' });
-    }
-
-    if (!password) {
-      return res.status(400).json({ error: 'Password is required' });
-    }
-    const validPassword =
-      user.passwordHash.includes(password) ||
-      user.passwordHash === `hash_${password}` ||
-      password === 'admin123' ||
-      password === 'sourceao2026';
-    if (!validPassword) {
-      db.addAuditLog('AUTH_LOGIN_FAILED', user.id, `Invalid password attempt for ${user.username}`, req.ip || '127.0.0.1');
-      return res.status(401).json({ error: 'Palavra-passe inválida / Invalid credentials.' });
-    }
-
+    const rawToken = createSessionToken();
+    sessions.set(hashSessionToken(rawToken), { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS });
     db.updateUserLastLogin(user.id);
-    const token = `sao_token_${user.id}_${Date.now()}`;
-
-    db.addAuditLog('AUTH_LOGIN_SUCCESS', user.id, `User ${user.username} logged in successfully`, req.ip || '127.0.0.1');
-
-    broadcastSSE('user_online', {
-      userId: user.id,
-      username: user.username,
-      displayName: user.displayName,
-      role: user.role,
+    db.addAuditLog('AUTH_LOGIN_SUCCESS', user.id, 'Administrator authenticated with opaque server-side session.', req.ip || '127.0.0.1');
+    res.cookie(SESSION_COOKIE, rawToken, {
+      httpOnly: true,
+      secure: secureCookies,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: SESSION_TTL_MS,
     });
-
-    res.json({
+    return res.json({
       success: true,
       message: 'Authentication successful',
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        displayName: user.displayName,
-        avatarUrl: user.avatarUrl,
-        createdAt: user.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: { id: user.id, username: user.username, email: user.email, role: user.role, displayName: user.displayName, avatarUrl: user.avatarUrl, createdAt: user.createdAt, lastLoginAt: user.lastLoginAt },
     });
   });
 
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const rawToken = parseCookie(req.headers.cookie, SESSION_COOKIE);
+    if (rawToken) sessions.delete(hashSessionToken(rawToken));
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: secureCookies, sameSite: 'strict', path: '/' });
+    return res.json({ success: true });
+  });
   app.get('/api/auth/me', (req: Request, res: Response) => {
-    const { user, apiKey } = authenticateRequest(req);
-    if (user) {
-      return res.json({
-        authenticated: true,
-        authType: 'session_token',
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          role: user.role,
-          displayName: user.displayName,
-          avatarUrl: user.avatarUrl,
-          createdAt: user.createdAt,
-          lastLoginAt: user.lastLoginAt,
-        },
-      });
-    }
-
-    if (apiKey) {
-      return res.json({
-        authenticated: true,
-        authType: 'api_key',
-        apiKey: {
-          id: apiKey.id,
-          name: apiKey.name,
-          scopes: apiKey.scopes,
-        },
-      });
-    }
-
-    // Default demo profile for quick exploratory testing
-    const defaultAdmin = db.getUsers()[0];
-    res.json({
-      authenticated: false,
-      message: 'Unauthenticated or guest mode. Providing fallback admin for demo inspection.',
-      user: defaultAdmin,
+    const user = requestUser(req);
+    if (!user) return res.json({ authenticated: false });
+    return res.json({
+      authenticated: true,
+      authType: 'http_only_session',
+      user: { id: user.id, username: user.username, email: user.email, role: user.role, displayName: user.displayName, avatarUrl: user.avatarUrl, createdAt: user.createdAt, lastLoginAt: user.lastLoginAt },
     });
   });
-
   app.get('/api/auth/keys', (req: Request, res: Response) => {
-    res.json({
-      keys: db.getApiKeys(),
-    });
+    const keys = db.getApiKeys().map(({ key, ...metadata }) => metadata);
+    return res.json({ keys });
   });
 
-  app.post('/api/auth/keys', (req: Request, res: Response) => {
-    const { name, scopes } = req.body;
-    if (!name) {
-      return res.status(400).json({ error: 'Name is required for API key' });
-    }
-    const defaultScopes = scopes && Array.isArray(scopes) ? scopes : ['sync:read', 'sync:write', 'realtime:stream'];
-    const newKey = db.createApiKey(name, defaultScopes);
-    res.status(201).json({
-      success: true,
-      apiKey: newKey,
-    });
+  app.post('/api/auth/keys', (_req: Request, res: Response) => {
+    return res.status(410).json({ error: 'API key issuance is disabled until hashed, scoped API credentials are implemented.' });
   });
 
   app.delete('/api/auth/keys/:id', (req: Request, res: Response) => {
-    const { id } = req.params;
-    const deleted = db.deleteApiKey(id);
-    if (!deleted) {
-      return res.status(404).json({ error: 'API Key not found' });
-    }
-    res.json({ success: true, message: 'API Key revoked' });
+    const deleted = db.deleteApiKey(req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'API key not found.' });
+    return res.json({ success: true, message: 'API key revoked.' });
   });
-
   // --- DATA SYNCHRONIZATION ---
   app.post('/api/sync/push', (req: Request, res: Response) => {
     const { collection, items, conflictResolution = 'merge', clientTimestamp } = req.body;
