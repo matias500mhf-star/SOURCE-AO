@@ -114,10 +114,11 @@ async function startServer() {
 
   // Default-deny API access: only explicitly listed public intake and discovery routes bypass auth.
   const publicApiRoutes: Array<{ method: string; path: RegExp }> = [
-    { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config|suppliers)$/ },
+    { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|automation\/status|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config|suppliers)$/ },
+    { method: 'GET', path: /^\/api\/purchase-orders\/[^/]+$/ },
     { method: 'GET', path: /^\/api\/website-leads\/config$/ },
     { method: 'GET', path: /^\/api\/auth\/me$/ },
-    { method: 'POST', path: /^\/api\/(sourcing-requests|partner-applications|website-leads|forms\/submit)$/ },
+    { method: 'POST', path: /^\/api\/(sourcing-requests|partner-applications|website-leads|forms\/submit|sourcing\/commercial-order)$/ },
     { method: 'POST', path: /^\/api\/auth\/(login|logout|bootstrap-admin)$/ },
   ];
   const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
