@@ -1164,9 +1164,9 @@ async function startServer() {
     const turnstileSiteKey = process.env.TURNSTILE_SITE_KEY || '';
     res.json({
       ok: true,
-      enabled: true,
-      turnstileRequired: Boolean(turnstileSiteKey),
-      turnstileSiteKey: turnstileSiteKey || null,
+      enabled: Boolean(turnstileSiteKey.trim() && process.env.TURNSTILE_SECRET_KEY?.trim()),
+      turnstileRequired: process.env.NODE_ENV === 'production' || Boolean(process.env.TURNSTILE_SECRET_KEY?.trim()),
+      turnstileSiteKey: turnstileSiteKey.trim() && process.env.TURNSTILE_SECRET_KEY?.trim() ? turnstileSiteKey.trim() : null,
       directSubmitSupported: true,
       endpoint: '/api/website-leads',
     });
