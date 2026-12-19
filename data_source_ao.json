@@ -1,5 +1,5 @@
 {
-  "currentRevision": 173,
+  "currentRevision": 176,
   "allowedOrigins": [
     "https://comercialhmatiasps.com",
     "http://comercialhmatiasps.com",
@@ -338,6 +338,17 @@
       "id": "usr_1797669990872_8ttha",
       "createdAt": "2026-12-19T08:46:30.872Z",
       "lastLoginAt": "2026-12-19T08:46:30.889Z"
+    },
+    {
+      "username": "test_1797687435551",
+      "email": "test_1797687435551@comercialhmatiasps.com",
+      "passwordHash": "hash_securePassword2026",
+      "role": "player",
+      "displayName": "Automated Tester",
+      "avatarUrl": "https://api.dicebear.com/7.x/bottts/svg?seed=test_1797687435551",
+      "id": "usr_1797687435623_6wd47",
+      "createdAt": "2026-12-19T13:37:15.623Z",
+      "lastLoginAt": "2026-12-19T13:37:15.645Z"
     }
   ],
   "characters": [
@@ -1414,6 +1425,48 @@
       ],
       "updatedAt": "2026-12-19T08:46:30.879Z",
       "revision": 172
+    },
+    {
+      "id": "char_1797687435632_dfh8",
+      "userId": "usr_1797687435623_6wd47",
+      "name": "Automated Tester",
+      "characterClass": "Guerrero",
+      "level": 1,
+      "experience": 0,
+      "gold": 500,
+      "health": {
+        "current": 100,
+        "max": 100
+      },
+      "mana": {
+        "current": 50,
+        "max": 50
+      },
+      "energy": {
+        "current": 100,
+        "max": 100
+      },
+      "position": {
+        "map": "Ullathorpe Ciudad",
+        "x": 50,
+        "y": 50
+      },
+      "inventory": [
+        {
+          "id": "it_sword_wood",
+          "name": "Daga Básica de Caza",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "id": "it_bread",
+          "name": "Ración de Pan de Viaje",
+          "quantity": 10,
+          "equipped": false
+        }
+      ],
+      "updatedAt": "2026-12-19T13:37:15.632Z",
+      "revision": 175
     }
   ],
   "syncRecords": [
@@ -1778,6 +1831,20 @@
       "isDeleted": false,
       "revision": 173,
       "updatedAt": "2026-12-19T08:46:30.909Z"
+    },
+    {
+      "id": "save_test_1797687435551",
+      "collection": "test_saves",
+      "userId": "usr_1797687435623_6wd47",
+      "data": {
+        "id": "save_test_1797687435551",
+        "level": 15,
+        "zone": "Mazmorra de Ullathorpe",
+        "gold": 35000
+      },
+      "isDeleted": false,
+      "revision": 176,
+      "updatedAt": "2026-12-19T13:37:15.665Z"
     }
   ],
   "auditLogs": [
@@ -2784,6 +2851,80 @@
       "userId": "usr_matias_admin_01",
       "ip": "127.0.0.1",
       "details": "Invalid password attempt for matias_admin"
+    },
+    {
+      "id": "log_1797687435626_96hv",
+      "timestamp": "2026-12-19T13:37:15.626Z",
+      "action": "USER_REGISTERED",
+      "userId": "usr_1797687435623_6wd47",
+      "ip": "127.0.0.1",
+      "details": "New user account registered"
+    },
+    {
+      "id": "log_1797687435649_8eiw",
+      "timestamp": "2026-12-19T13:37:15.649Z",
+      "action": "AUTH_LOGIN_SUCCESS",
+      "userId": "usr_1797687435623_6wd47",
+      "ip": "127.0.0.1",
+      "details": "User test_1797687435551 logged in successfully"
+    },
+    {
+      "id": "log_1797687435667_s1l7",
+      "timestamp": "2026-12-19T13:37:15.667Z",
+      "action": "SYNC_PUSH",
+      "userId": "usr_1797687435623_6wd47",
+      "ip": "127.0.0.1",
+      "details": "Pushed 1 items to 'test_saves' (Revision: 176)"
+    },
+    {
+      "id": "log_1797687435685_k0uo",
+      "timestamp": "2026-12-19T13:37:15.685Z",
+      "action": "REALTIME_BROADCAST",
+      "ip": "127.0.0.1",
+      "details": "Broadcasted event 'test_event' on channel 'global'"
+    },
+    {
+      "id": "log_1797687435767_fdce",
+      "timestamp": "2026-12-19T13:37:15.767Z",
+      "action": "FORM_SUBMITTED",
+      "ip": "127.0.0.1",
+      "details": "Form 'quote' (FRM-AO-2026-0029) submitted by Maria Fernandes"
+    },
+    {
+      "id": "log_1797687435806_sb10",
+      "timestamp": "2026-12-19T13:37:15.806Z",
+      "action": "COMMERCIAL_ORDER_CONFIRMED",
+      "ip": "127.0.0.1",
+      "details": "Commercial Order RFQ-AO-2026-0096 (Manutenção de instalações) confirmed for Henrique Fernandes Matias in Luanda"
+    },
+    {
+      "id": "log_1797687435833_smsh",
+      "timestamp": "2026-12-19T13:37:15.833Z",
+      "action": "WEBSITE_LEAD_REGISTERED",
+      "ip": "127.0.0.1",
+      "details": "Lead HM-20261219-095AJ1DW (supply) linked to RFQ-AO-2026-0097 for Henrique Fernandes Matias"
+    },
+    {
+      "id": "log_1797687435856_q533",
+      "timestamp": "2026-12-19T13:37:15.856Z",
+      "action": "PARTNER_APPLICATION_REGISTERED",
+      "ip": "127.0.0.1",
+      "details": "Partner application PRT-AO-2026-0006 (Metalúrgica Teste Angola Lda / NIF 5007435849)"
+    },
+    {
+      "id": "log_1797687435892_4o0y",
+      "timestamp": "2026-12-19T13:37:15.892Z",
+      "action": "PROPOSAL_APPROVED_PO_ISSUED",
+      "ip": "127.0.0.1",
+      "details": "Proposal approved for RFQ-AO-2026-0093 -> PO PO-AO-2026-0006 created"
+    },
+    {
+      "id": "log_1797687435923_u0qa",
+      "timestamp": "2026-12-19T13:37:15.923Z",
+      "action": "AUTH_LOGIN_FAILED",
+      "userId": "usr_matias_admin_01",
+      "ip": "127.0.0.1",
+      "details": "Invalid password attempt for matias_admin"
     }
   ],
   "syncHistory": [
@@ -3014,9 +3155,100 @@
       "conflictResolution": "merge",
       "status": "SUCCESS",
       "details": "Pushed 1 item(s) to 'test_saves' (merge strategy, 0 resolved)"
+    },
+    {
+      "id": "synch_1797687435670_qsvq",
+      "timestamp": "2026-12-19T13:37:15.670Z",
+      "revision": 176,
+      "collection": "test_saves",
+      "action": "PUSH_MERGE",
+      "userId": "usr_1797687435623_6wd47",
+      "itemsCount": 1,
+      "conflictResolution": "merge",
+      "status": "SUCCESS",
+      "details": "Pushed 1 item(s) to 'test_saves' (merge strategy, 0 resolved)"
     }
   ],
   "formSubmissions": [
+    {
+      "id": "form_1797687435825_7phk",
+      "reference": "FRM-AO-2026-0031",
+      "formType": "quote",
+      "sourcePage": "/contacto/",
+      "sourceOrigin": "https://comercialhmatiasps.com",
+      "name": "Henrique Fernandes Matias",
+      "company": "Prestacao de Servicos e Construcao Civil",
+      "email": "geral@comercialhmatiasps.com",
+      "phone": "+244948806673",
+      "location": "Luanda",
+      "subject": "Aquisição e fornecimento técnico — Luanda",
+      "message": "Teste integração PR #327 website-lead-intake.js",
+      "fields": {
+        "kind": "supply",
+        "hmReference": "HM-20261219-095AJ1DW",
+        "consent": true,
+        "channel": "website-leads-pr327"
+      },
+      "status": "converted_to_rfq",
+      "createdAt": "2026-12-19T13:37:15.825Z",
+      "updatedAt": "2026-12-19T13:37:15.830Z",
+      "linkedRfqId": "sr_a76d43a1-4b47-4c27-aaaf-d8ba6f6063f6",
+      "linkedRfqReference": "RFQ-AO-2026-0097"
+    },
+    {
+      "id": "form_1797687435798_1ohx",
+      "reference": "FRM-AO-2026-0030",
+      "formType": "quote",
+      "sourcePage": "/pedido-comercial",
+      "sourceOrigin": "https://comercialhmatiasps.com",
+      "name": "Henrique Fernandes Matias",
+      "company": "Prestacao de Servicos e Construcao Civil",
+      "email": "geral@comercialhmatiasps.com",
+      "phone": "+244948806673",
+      "location": "Luanda",
+      "subject": "Manutenção de instalações — Luanda",
+      "message": "Manutenção preventiva das instalações em Luanda.",
+      "fields": {
+        "serviceArea": "Manutenção de instalações",
+        "neededBy": "Esta semana",
+        "consent": true,
+        "channel": "pedido-comercial"
+      },
+      "status": "converted_to_rfq",
+      "createdAt": "2026-12-19T13:37:15.798Z",
+      "updatedAt": "2026-12-19T13:37:15.803Z",
+      "linkedRfqId": "sr_164946be-a4f6-4512-a3a7-6db8e40dd4f3",
+      "linkedRfqReference": "RFQ-AO-2026-0096"
+    },
+    {
+      "id": "form_1797687435765_pp1q",
+      "reference": "FRM-AO-2026-0029",
+      "formType": "quote",
+      "sourcePage": "/source-ao/index.html",
+      "sourceOrigin": "https://comercialhmatiasps.com",
+      "name": "Maria Fernandes",
+      "company": "AgroViana Lda",
+      "email": "compras@agroviana.ao",
+      "phone": "+244 923 111 222",
+      "location": "Viana, Luanda",
+      "subject": "Cotação filme stretch",
+      "message": "Precisamos de 15 bobines filme stretch industrial.",
+      "fields": {
+        "formType": "quote",
+        "name": "Maria Fernandes",
+        "company": "AgroViana Lda",
+        "email": "compras@agroviana.ao",
+        "phone": "+244 923 111 222",
+        "location": "Viana, Luanda",
+        "subject": "Cotação filme stretch",
+        "message": "Precisamos de 15 bobines filme stretch industrial."
+      },
+      "status": "converted_to_rfq",
+      "createdAt": "2026-12-19T13:37:15.765Z",
+      "updatedAt": "2026-12-19T13:37:15.780Z",
+      "linkedRfqId": "sr_8fdaeca8-7b92-4da7-a588-bc23d67dbfb1",
+      "linkedRfqReference": "RFQ-AO-2026-0095"
+    },
     {
       "id": "form_1797669991056_pmm8",
       "reference": "FRM-AO-2026-0028",
@@ -3760,6 +3992,339 @@
     }
   ],
   "sourcingRequests": [
+    {
+      "id": "sr_a76d43a1-4b47-4c27-aaaf-d8ba6f6063f6",
+      "reference": "RFQ-AO-2026-0097",
+      "client_token": "35612a8e512d7",
+      "rfq_version": 1,
+      "status": "received",
+      "status_path": "/api/sourcing-requests/sr_a76d43a1-4b47-4c27-aaaf-d8ba6f6063f6?token=35612a8e512d7",
+      "created_at": "2026-12-19T13:37:15.828Z",
+      "updated_at": "2026-12-19T13:37:15.828Z",
+      "requirement_text": "Aquisição e fornecimento técnico: Teste integração PR #327 website-lead-intake.js (1 unidade)",
+      "category": "industrial-supply",
+      "specification": "Teste integração PR #327 website-lead-intake.js",
+      "quantity": 1,
+      "unit": "unidade",
+      "location": "Luanda",
+      "needed_by": "",
+      "urgency": "normal",
+      "intent": "ready",
+      "alternatives": "discuss",
+      "budget": "",
+      "notes": "Origem: website-leads (supply)\nRef. Site: HM-20261219-095AJ1DW\nTeste integração PR #327 website-lead-intake.js",
+      "requester_name": "Henrique Fernandes Matias",
+      "company": "Prestacao de Servicos e Construcao Civil",
+      "buyer_type": "company",
+      "requester_contact": "+244948806673",
+      "contact_channel": "whatsapp",
+      "consent": true,
+      "origin": "website-leads:supply",
+      "language": "pt",
+      "items": [
+        {
+          "category": "industrial-supply",
+          "name": "Aquisição e fornecimento técnico: Teste integração PR #327 website-lead-intake.js",
+          "description": "Aquisição e fornecimento técnico: Teste integração PR #327 website-lead-intake.js",
+          "specification": "Teste integração PR #327 website-lead-intake.js",
+          "quantity": 1,
+          "unit": "unidade",
+          "notes": "Origem: website-leads (supply)\nRef. Site: HM-20261219-095AJ1DW\nTeste integração PR #327 website-lead-intake.js"
+        }
+      ],
+      "delivery": {
+        "location": "Luanda",
+        "urgency": "normal",
+        "notes": "Origem: website-leads (supply)\nRef. Site: HM-20261219-095AJ1DW\nTeste integração PR #327 website-lead-intake.js"
+      },
+      "contact": {
+        "name": "Henrique Fernandes Matias",
+        "company": "Prestacao de Servicos e Construcao Civil",
+        "email": "geral@comercialhmatiasps.com",
+        "phone": "+244948806673",
+        "buyer_type": "company",
+        "channel": "whatsapp"
+      },
+      "timeline": [
+        {
+          "status": "received",
+          "timestamp": "2026-12-19T13:37:15.828Z",
+          "title_pt": "Pedido Recebido",
+          "description_pt": "Pedido RFQ-AO-2026-0097 recebido via website-leads:supply para entrega em Luanda."
+        }
+      ],
+      "proposals": []
+    },
+    {
+      "id": "sr_164946be-a4f6-4512-a3a7-6db8e40dd4f3",
+      "reference": "RFQ-AO-2026-0096",
+      "client_token": "0b43dab90741a",
+      "rfq_version": 1,
+      "status": "received",
+      "status_path": "/api/sourcing-requests/sr_164946be-a4f6-4512-a3a7-6db8e40dd4f3?token=0b43dab90741a",
+      "created_at": "2026-12-19T13:37:15.800Z",
+      "updated_at": "2026-12-19T13:37:15.800Z",
+      "requirement_text": "Manutenção de instalações: Manutenção preventiva das instalações em Luanda. (1 unidade)",
+      "category": "facilities-maintenance",
+      "specification": "Manutenção preventiva das instalações em Luanda.",
+      "quantity": 1,
+      "unit": "unidade",
+      "location": "Luanda",
+      "needed_by": "Esta semana",
+      "urgency": "normal",
+      "intent": "ready",
+      "alternatives": "discuss",
+      "budget": "",
+      "notes": "Área de serviço: Manutenção de instalações\nDescrição: Manutenção preventiva das instalações em Luanda.",
+      "requester_name": "Henrique Fernandes Matias",
+      "company": "Prestacao de Servicos e Construcao Civil",
+      "buyer_type": "company",
+      "requester_contact": "+244948806673",
+      "contact_channel": "whatsapp",
+      "consent": true,
+      "origin": "pedido-comercial",
+      "language": "pt",
+      "items": [
+        {
+          "category": "facilities-maintenance",
+          "name": "Manutenção de instalações: Manutenção preventiva das instalações em Luanda.",
+          "description": "Manutenção de instalações: Manutenção preventiva das instalações em Luanda.",
+          "specification": "Manutenção preventiva das instalações em Luanda.",
+          "quantity": 1,
+          "unit": "unidade",
+          "notes": "Área de serviço: Manutenção de instalações\nDescrição: Manutenção preventiva das instalações em Luanda."
+        }
+      ],
+      "delivery": {
+        "location": "Luanda",
+        "urgency": "normal",
+        "target_date": "Esta semana",
+        "notes": "Área de serviço: Manutenção de instalações\nDescrição: Manutenção preventiva das instalações em Luanda."
+      },
+      "contact": {
+        "name": "Henrique Fernandes Matias",
+        "company": "Prestacao de Servicos e Construcao Civil",
+        "email": "geral@comercialhmatiasps.com",
+        "phone": "+244948806673",
+        "buyer_type": "company",
+        "channel": "whatsapp"
+      },
+      "timeline": [
+        {
+          "status": "received",
+          "timestamp": "2026-12-19T13:37:15.800Z",
+          "title_pt": "Pedido Recebido",
+          "description_pt": "Pedido RFQ-AO-2026-0096 recebido via pedido-comercial para entrega em Luanda."
+        }
+      ],
+      "proposals": []
+    },
+    {
+      "id": "sr_8fdaeca8-7b92-4da7-a588-bc23d67dbfb1",
+      "reference": "RFQ-AO-2026-0095",
+      "client_token": "42d29f4ceddd7",
+      "rfq_version": 1,
+      "status": "received",
+      "status_path": "/api/sourcing-requests/sr_8fdaeca8-7b92-4da7-a588-bc23d67dbfb1?token=42d29f4ceddd7",
+      "created_at": "2026-12-19T13:37:15.777Z",
+      "updated_at": "2026-12-19T13:37:15.777Z",
+      "requirement_text": "Cotação filme stretch (1 unidade)",
+      "category": "industrial-supply",
+      "specification": "Precisamos de 15 bobines filme stretch industrial.",
+      "quantity": 1,
+      "unit": "unidade",
+      "location": "Viana, Luanda",
+      "needed_by": "",
+      "urgency": "normal",
+      "intent": "ready",
+      "alternatives": "discuss",
+      "budget": "",
+      "notes": "Precisamos de 15 bobines filme stretch industrial.",
+      "requester_name": "Maria Fernandes",
+      "company": "AgroViana Lda",
+      "buyer_type": "company",
+      "requester_contact": "+244 923 111 222",
+      "contact_channel": "whatsapp",
+      "consent": true,
+      "origin": "form:quote",
+      "language": "pt",
+      "items": [
+        {
+          "category": "industrial-supply",
+          "name": "Cotação filme stretch",
+          "description": "Cotação filme stretch",
+          "specification": "Precisamos de 15 bobines filme stretch industrial.",
+          "quantity": 1,
+          "unit": "unidade",
+          "notes": "Precisamos de 15 bobines filme stretch industrial."
+        }
+      ],
+      "delivery": {
+        "location": "Viana, Luanda",
+        "urgency": "normal",
+        "notes": "Precisamos de 15 bobines filme stretch industrial."
+      },
+      "contact": {
+        "name": "Maria Fernandes",
+        "company": "AgroViana Lda",
+        "email": "compras@agroviana.ao",
+        "phone": "+244 923 111 222",
+        "buyer_type": "company",
+        "channel": "whatsapp"
+      },
+      "timeline": [
+        {
+          "status": "received",
+          "timestamp": "2026-12-19T13:37:15.777Z",
+          "title_pt": "Pedido Recebido",
+          "description_pt": "Pedido RFQ-AO-2026-0095 recebido via form:quote para entrega em Viana, Luanda."
+        }
+      ],
+      "proposals": []
+    },
+    {
+      "id": "sr_9c5159e6-71ea-4bbb-aafc-2dbc467380d8",
+      "reference": "RFQ-AO-2026-0094",
+      "client_token": "560d51a8f5284",
+      "rfq_version": 1,
+      "status": "received",
+      "status_path": "/api/sourcing-requests/sr_9c5159e6-71ea-4bbb-aafc-2dbc467380d8?token=560d51a8f5284",
+      "created_at": "2026-12-19T13:37:15.753Z",
+      "updated_at": "2026-12-19T13:37:15.753Z",
+      "requirement_text": "Tubo PVC 110mm (20 barra)",
+      "category": "industrial-supply",
+      "specification": "",
+      "quantity": 20,
+      "unit": "barra",
+      "location": "Talatona, Luanda",
+      "needed_by": "",
+      "urgency": "normal",
+      "intent": "ready",
+      "alternatives": "discuss",
+      "budget": "",
+      "notes": "",
+      "requester_name": "Eng. Pedro",
+      "company": "",
+      "buyer_type": "company",
+      "requester_contact": "+244 922 000 111",
+      "contact_channel": "whatsapp",
+      "consent": true,
+      "origin": "source-ao",
+      "language": "pt",
+      "items": [
+        {
+          "category": "industrial-supply",
+          "name": "Tubo PVC 110mm",
+          "description": "Tubo PVC 110mm",
+          "specification": "",
+          "quantity": 20,
+          "unit": "barra",
+          "notes": ""
+        }
+      ],
+      "delivery": {
+        "location": "Talatona, Luanda",
+        "urgency": "normal"
+      },
+      "contact": {
+        "name": "Eng. Pedro",
+        "email": "pedro@obra.ao",
+        "phone": "+244 922 000 111",
+        "buyer_type": "company",
+        "channel": "whatsapp"
+      },
+      "timeline": [
+        {
+          "status": "received",
+          "timestamp": "2026-12-19T13:37:15.753Z",
+          "title_pt": "Pedido Recebido",
+          "description_pt": "Pedido RFQ-AO-2026-0094 recebido via source-ao para entrega em Talatona, Luanda."
+        }
+      ],
+      "proposals": []
+    },
+    {
+      "id": "sr_5a4deed5-5571-4e61-a429-2dfd2912e996",
+      "reference": "RFQ-AO-2026-0093",
+      "client_token": "tok_test_1797687435696",
+      "rfq_version": 1,
+      "status": "awarded",
+      "status_path": "/api/sourcing-requests/sr_5a4deed5-5571-4e61-a429-2dfd2912e996?token=tok_test_1797687435696",
+      "created_at": "2026-12-19T13:37:15.699Z",
+      "updated_at": "2026-12-19T13:37:15.889Z",
+      "requirement_text": "Cinta PP 9 mm para arquear (2 rolo)",
+      "category": "industrial-supply",
+      "specification": "",
+      "quantity": 2,
+      "unit": "rolo",
+      "location": "Viana, Luanda",
+      "needed_by": "",
+      "urgency": "urgent",
+      "intent": "ready",
+      "alternatives": "discuss",
+      "budget": "",
+      "notes": "",
+      "requester_name": "Matias Test",
+      "company": "",
+      "buyer_type": "company",
+      "requester_contact": "+244 948 806 673",
+      "contact_channel": "whatsapp",
+      "consent": true,
+      "origin": "search",
+      "language": "pt",
+      "items": [
+        {
+          "category": "industrial-supply",
+          "name": "Cinta PP 9 mm para arquear",
+          "description": "Cinta PP 9 mm para arquear",
+          "specification": "",
+          "quantity": 2,
+          "unit": "rolo",
+          "notes": ""
+        }
+      ],
+      "delivery": {
+        "location": "Viana, Luanda",
+        "urgency": "urgent"
+      },
+      "contact": {
+        "name": "Matias Test",
+        "email": "test@comercialhmatiasps.com",
+        "phone": "+244 948 806 673",
+        "buyer_type": "company",
+        "channel": "whatsapp"
+      },
+      "timeline": [
+        {
+          "status": "received",
+          "timestamp": "2026-12-19T13:37:15.699Z",
+          "title_pt": "Pedido Recebido",
+          "description_pt": "Pedido RFQ-AO-2026-0093 recebido via search para entrega em Viana, Luanda."
+        },
+        {
+          "status": "proposal_ready",
+          "timestamp": "2026-12-19T13:37:15.746Z",
+          "title_pt": "Proposta Comercial Emitida",
+          "description_pt": "Proposta formal emitida pelo departamento comercial."
+        },
+        {
+          "status": "awarded",
+          "timestamp": "2026-12-19T13:37:15.889Z",
+          "title_pt": "Adjudicado",
+          "description_pt": "Proposta de HMATIAS Supply Angola (195 000 Kz) aprovada. Ordem de Compra PO-AO-2026-0006 emitida."
+        }
+      ],
+      "proposals": [
+        {
+          "id": "prop_1797687435746",
+          "supplier_name": "HMATIAS Supply Angola",
+          "total_kz": 195000,
+          "lead_time_days": 2,
+          "issued_at": "2026-12-19T13:37:15.746Z",
+          "status": "presented"
+        }
+      ]
+    },
     {
       "id": "sr_d6444d6b-49f3-4ba1-a22c-2edb3b6c0479",
       "reference": "RFQ-AO-2026-0092",
@@ -7168,13 +7733,33 @@
       "proposals": []
     }
   ],
-  "sourcingRfqCounter": 92,
+  "sourcingRfqCounter": 97,
   "githubConfig": {
     "repo": "matias500mhf-star/hmatias-website",
     "prNumber": 327,
     "lastCheckedAt": "2026-12-17T00:08:14.165Z"
   },
   "partnerApplications": [
+    {
+      "companyName": "Metalúrgica Teste Angola Lda",
+      "registrationNumber": "5007435849",
+      "partnerType": "supplier",
+      "countryCode": "AO",
+      "locality": "Viana, Luanda",
+      "website": "https://metalurgica.ao",
+      "email": "parceiro@metalurgica.ao",
+      "note": "Em verificação documental pela HMATIAS.",
+      "capabilities": [
+        "industrial-supply",
+        "logistics"
+      ],
+      "sectors": [],
+      "id": "prt_1797687435853_lyvs",
+      "reference": "PRT-AO-2026-0006",
+      "status": "under_review",
+      "createdAt": "2026-12-19T13:37:15.853Z",
+      "updatedAt": "2026-12-19T13:37:15.874Z"
+    },
     {
       "companyName": "Metalúrgica Teste Angola Lda",
       "registrationNumber": "5009991076",
@@ -7276,6 +7861,35 @@
     }
   ],
   "purchaseOrders": [
+    {
+      "id": "po_1797687435880_7pgq",
+      "po_code": "PO-AO-2026-0006",
+      "client_token": "po_tok_pl05wk559lf",
+      "rfq_reference": "RFQ-AO-2026-0093",
+      "supplier_name": "HMATIAS Supply Angola",
+      "location": "Viana, Luanda",
+      "tracking_status": "PO_EMITIDA",
+      "three_way_match_status": "PENDENTE",
+      "three_way_match": {
+        "po_amount_kz": 195000,
+        "alerts": [
+          "Guia de Entrega (GR) em falta.",
+          "Fatura do fornecedor em falta."
+        ]
+      },
+      "estimated_delivery": "2026-12-21",
+      "total_kz": 195000,
+      "items": [
+        {
+          "name": "Cinta PP 9 mm para arquear",
+          "quantity": 2,
+          "unit": "rolo"
+        }
+      ],
+      "notes": "PO emitida automaticamente por aprovação da proposta de HMATIAS Supply Angola (RFQ-AO-2026-0093).",
+      "created_at": "2026-12-19T13:37:15.880Z",
+      "updated_at": "2026-12-19T13:37:15.880Z"
+    },
     {
       "id": "po_1797669991105_2t0y",
       "po_code": "PO-AO-2026-0005",
@@ -7405,7 +8019,7 @@
       ],
       "notes": "Ordem de compra inicial emitida para validação do rastreamento PR #327.",
       "created_at": "2026-12-18T20:57:14.078Z",
-      "updated_at": "2026-12-19T08:46:31.132Z",
+      "updated_at": "2026-12-19T13:37:15.912Z",
       "three_way_match": {
         "po_amount_kz": 185000,
         "delivery_note_ref": "GR-AO-2026-0088",
@@ -7414,7 +8028,7 @@
         "invoice_amount_kz": 185000,
         "variance_kz": 0,
         "alerts": [],
-        "verified_at": "2026-12-19T08:46:31.132Z"
+        "verified_at": "2026-12-19T13:37:15.912Z"
       }
     }
   ]

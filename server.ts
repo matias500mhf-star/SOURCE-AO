@@ -140,7 +140,7 @@ async function startServer() {
 (function () {
   const DEFAULT_API = '${defaultOrigin}';
   function getApiBase() {
-    const cfg = window.SOURCE_AO_CONFIG || window.HMATIAS_RUNTIME_CONFIG || {};
+    const cfg = window.SOURCE_AO_RUNTIME || window.SOURCE_AO_CONFIG || window.HMATIAS_RUNTIME_CONFIG || {};
     return String(cfg.apiBaseUrl || cfg.apiBase || DEFAULT_API).replace(/\\/+$/, '');
   }
   function makeToken() {
@@ -185,7 +185,25 @@ async function startServer() {
             website: String(fd.get('website') || '').trim(),
           });
           if (statusEl) {
-            statusEl.innerHTML = 'Confirmado: <strong>' + result.request.reference + '</strong> · <a href="' + result.tracking_url + '" target="_blank" rel="noreferrer">Acompanhar RFQ</a> · <a href="' + result.whatsapp_url + '" target="_blank" rel="noreferrer">WhatsApp</a>';
+            statusEl.textContent = '';
+            statusEl.appendChild(document.createTextNode('Confirmado: '));
+            const strong = document.createElement('strong');
+            strong.textContent = String((result.request && result.request.reference) || '');
+            statusEl.appendChild(strong);
+            statusEl.appendChild(document.createTextNode(' · '));
+            const trackLink = document.createElement('a');
+            trackLink.href = result.tracking_url;
+            trackLink.target = '_blank';
+            trackLink.rel = 'noreferrer';
+            trackLink.textContent = 'Acompanhar RFQ';
+            statusEl.appendChild(trackLink);
+            statusEl.appendChild(document.createTextNode(' · '));
+            const waLink = document.createElement('a');
+            waLink.href = result.whatsapp_url;
+            waLink.target = '_blank';
+            waLink.rel = 'noreferrer';
+            waLink.textContent = 'WhatsApp';
+            statusEl.appendChild(waLink);
           }
           form.reset();
         } catch (err) {
