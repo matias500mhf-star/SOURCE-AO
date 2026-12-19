@@ -1797,65 +1797,9 @@ async function startServer() {
   });
 
   // --- AUTHENTICATION ---
-  app.post('/api/auth/register', (req: Request, res: Response) => {
-    const { username, email, password, displayName, role } = req.body;
-    if (!username || !email || !password) {
-      return res.status(400).json({ error: 'Username, email and password are required' });
-    }
-
-    const existing = db.findUserByUsernameOrEmail(username) || db.findUserByUsernameOrEmail(email);
-    if (existing) {
-      return res.status(409).json({ error: 'Username or email already in use' });
-    }
-
-    const newUser = db.createUser({
-      username,
-      email,
-      passwordHash: `hash_${password}`, // demo representation
-      role: role === 'admin' ? 'admin' : role === 'developer' ? 'developer' : 'player',
-      displayName: displayName || username,
-      avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${username}`,
-    });
-
-    const token = `sao_token_${newUser.id}_${Date.now()}`;
-
-    // Create starter character for new players
-    db.upsertCharacter({
-      userId: newUser.id,
-      name: newUser.displayName,
-      characterClass: 'Guerrero',
-      level: 1,
-      experience: 0,
-      gold: 500,
-      health: { current: 100, max: 100 },
-      mana: { current: 50, max: 50 },
-      energy: { current: 100, max: 100 },
-      position: { map: 'Ullathorpe Ciudad', x: 50, y: 50 },
-    });
-
-    broadcastSSE('user_registered', {
-      userId: newUser.id,
-      username: newUser.username,
-      role: newUser.role,
-      displayName: newUser.displayName,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Account successfully registered for Source AO',
-      token,
-      user: {
-        id: newUser.id,
-        username: newUser.username,
-        email: newUser.email,
-        role: newUser.role,
-        displayName: newUser.displayName,
-        avatarUrl: newUser.avatarUrl,
-        createdAt: newUser.createdAt,
-      },
-    });
+  app.post('/api/auth/register', (_req: Request, res: Response) => {
+    return res.status(410).json({ error: 'Registration is disabled. Use the approved administrator provisioning process.' });
   });
-
   app.post('/api/auth/bootstrap-admin', (req: Request, res: Response) => {
     const expectedSecret = process.env.SOURCE_AO_BOOTSTRAP_SECRET || '';
     const suppliedSecret = req.get('x-source-ao-bootstrap') || '';
