@@ -538,6 +538,18 @@ class DatabaseManager {
           parsed.purchaseOrders = getInitialSeed().purchaseOrders || [];
           changed = true;
         }
+        // Remove the known demo PO bearer token from persisted seed data.
+        if (Array.isArray(parsed.purchaseOrders)) {
+          let poTokensChanged = false;
+          parsed.purchaseOrders = parsed.purchaseOrders.map((po: any) => {
+            if (po?.client_token === 'po_tok_hmatias_demo_2026') {
+              poTokensChanged = true;
+              return { ...po, client_token: '' };
+            }
+            return po;
+          });
+          if (poTokensChanged) changed = true;
+        }
         // Legacy API keys were stored in plaintext and may have been exposed in repository history.
         if (Array.isArray(parsed.apiKeys) && parsed.apiKeys.length > 0) {
           parsed.apiKeys = [];
