@@ -18,27 +18,7 @@ import { sourceAo } from './src/server/sourceAoEngine.ts';
 import { throughputTracker } from './src/server/throughputTracker.ts';
 import { runAngolaSearchGrounding } from './src/server/geminiGrounding.ts';
 import { createSessionStore } from './src/server/sessionStore.ts';
-
-async function verifyTurnstileToken(token: string, remoteIp?: string): Promise<boolean> {
-  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
-  if (!secret || !token) return false;
-  const body = new URLSearchParams({ secret, response: token });
-  if (remoteIp) body.set('remoteip', remoteIp);
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok) return false;
-  const result = await response.json() as { success?: boolean; hostname?: string };
-  const allowedHosts = new Set([
-    'comercialhmatiasps.com',
-    'www.comercialhmatiasps.com',
-    ...(process.env.TURNSTILE_ALLOWED_HOSTNAMES || '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean),
-  ]);
-  return result.success === true && allowedHosts.has(String(result.hostname || '').toLowerCase());
-}
+import { verifyTurnstileToken } from './src/server/turnstile.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -709,9 +689,9 @@ async function startServer() {
     const turnstileSiteKey = process.env.TURNSTILE_SITE_KEY || '';
     res.json({
       ok: true,
-      enabled: true,
+      enabled: Boolean(turnstileSiteKey && process.env.TURNSTILE_SECRET_KEY?.trim()),
       turnstileRequired: process.env.NODE_ENV === 'production' || Boolean(process.env.TURNSTILE_SECRET_KEY),
-      turnstileSiteKey: turnstileSiteKey || null,
+      turnstileSiteKey: turnstileSiteKey && process.env.TURNSTILE_SECRET_KEY?.trim() ? turnstileSiteKey : null,
       directSubmitSupported: true,
       endpoints: {
         rfq: '/api/sourcing-requests',
@@ -2100,7 +2080,7 @@ async function startServer() {
     const clientIp = (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
     const origin = (req.headers['origin'] as string) || (req.query.clientOrigin as string) || 'comercialhmatiasps.com';
     const channel = (req.query.channel as string) || 'global';
-    const token = req.query.token as string;
+    const authenticatedUser = (req as Request & { sourceAoUser?: any }).sourceAoUser;
 
     const sseClient: SSEClient = {
       id: clientId,
@@ -2108,7 +2088,7 @@ async function startServer() {
       ip: clientIp,
       origin,
       channel,
-      userId: token ? 'authenticated_user' : undefined,
+      userId: authenticatedUser?.id,
       connectedAt: new Date().toISOString(),
     };
 
@@ -2200,7 +2180,7 @@ async function startServer() {
 
     const char = db.upsertCharacter({
       id,
-      userId: userId || 'usr_matias_admin_01',
+      userId: (req as Request & { sourceAoUser?: any }).sourceAoUser?.id,
       name,
       characterClass,
       level,
