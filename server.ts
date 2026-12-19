@@ -65,6 +65,7 @@ setInterval(() => {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const PORT = parseInt(process.env.PORT || '3000', 10);
 
   // Request counter & telemetry tracker
@@ -114,7 +115,7 @@ async function startServer() {
 
   // Default-deny API access: only explicitly listed public intake and discovery routes bypass auth.
   const publicApiRoutes: Array<{ method: string; path: RegExp }> = [
-    { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|automation\/status|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config|suppliers)$/ },
+    { method: 'GET', path: /^\/api\/(health|openapi\.json|openapi\.yaml|search|search-intelligence|procurement-mission|opportunities|catalog|automation\/status|source-ao\/catalog|source-ao\/catalog\.json|public-intake\/config)$/ },
     { method: 'GET', path: /^\/api\/purchase-orders\/(?!export$)[^/]+$/ },
     { method: 'GET', path: /^\/api\/website-leads\/config$/ },
     { method: 'GET', path: /^\/api\/auth\/me$/ },
